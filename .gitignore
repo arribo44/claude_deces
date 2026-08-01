@@ -1,0 +1,28 @@
+.venv/
+__pycache__/
+*.pyc
+db.sqlite3
+staticfiles/
+*.log
+
+DATA/PARQUET/*.parquet
+DATA/DUCKDB/0_NETTOYAGE/*.db*
+DATA/DUCKDB/0_NETTOYAGE/*.lock
+DATA/DUCKDB/1_FINALE/*.db*
+DATA/DUCKDB/REFERENTIEL/*.db*
+DATA/DUCKDB/REFERENTIEL/*.lock
+DATA/EXPORT/CSV/*.csv
+DATA/EXPORT/PARQUET/*.parquet
+
+# Exports GeoNames bruts trop volumineux pour git (>100 Mo) ou simples dumps intermédiaires
+# non utilisés directement par le code (voir referentiel/geonames.py : seuls les fichiers
+# "*_geonames.csv" par pays sont lus). Les autres CSV de DATA/REFERENTIEL (petits, utilisés
+# tels quels par le code : pays.csv, mortalite_par_generation*.csv, v_commune_2025.csv,
+# *_geonames.csv) restent versionnés.
+DATA/REFERENTIEL/allCountries.zip
+DATA/REFERENTIEL/geonames2.csv
+DATA/REFERENTIEL/geonames2.csv.idx
+DATA/REFERENTIEL/FR.txt
+DATA/REFERENTIEL/FR.zip
+
+.env

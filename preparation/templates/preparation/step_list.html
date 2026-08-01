@@ -1,0 +1,147 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Préparation — Décès France{% endblock %}
+{% block page_title %}Préparation des données{% endblock %}
+
+{% block content %}
+<div class="mb-3">
+  <a href="{% url 'preparation:step_list' %}" class="btn btn-sm {% if not categorie_active %}btn-primary{% else %}btn-outline-secondary{% endif %} mr-1">
+    Tous
+  </a>
+  {% for slug, label, icon in categories %}
+    <a href="?categorie={{ slug }}" class="btn btn-sm {% if categorie_active == slug %}btn-primary{% else %}btn-outline-secondary{% endif %} mr-1">
+      <i class="{{ icon }} mr-1"></i>{{ label }}
+    </a>
+  {% endfor %}
+</div>
+
+{% if not db_exists %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Aucune donnée importée : effectuez d'abord un
+    <a href="{% url 'imports:import_home' %}">import</a>.
+  </div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h3 class="card-title">
+      Étapes de préparation
+      <form method="post" action="{% url 'preparation:step_renumber' %}" class="d-inline"
+            onsubmit="return confirm('Renuméroter toutes les étapes de 10 en 10, dans leur ordre actuel ?');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-link btn-sm p-0 ml-2" title="Renuméroter les étapes de 10 en 10">
+          <i class="fas fa-sort-numeric-down"></i>
+        </button>
+      </form>
+    </h3>
+    <div>
+      <a href="{% url 'preparation:step_create' %}" class="btn btn-primary btn-sm">
+        <i class="fas fa-plus mr-1"></i>Ajouter une étape
+      </a>
+      <form method="post" action="{% url 'preparation:step_run_all' %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="categorie" value="{{ categorie_active }}">
+        <button type="submit" class="btn btn-success btn-sm js-exec-btn" {% if not db_exists %}disabled{% endif %}>
+          <i class="fas fa-play mr-1"></i>Exécuter tout (en attente)
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-striped mb-0">
+      <thead>
+        <tr>
+          <th>Ordre</th>
+          <th>Nom</th>
+          <th>Type</th>
+          <th>Active</th>
+          <th>Statut</th>
+          <th>Dernière exécution</th>
+          <th></th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for step in steps %}
+          <tr>
+            <td>
+              <span id="order-display-{{ step.pk }}">
+                {{ step.order }}
+                <button type="button" class="btn btn-link btn-sm p-0 ml-1" title="Modifier l'ordre"
+                        onclick="document.getElementById('order-display-{{ step.pk }}').style.display='none';
+                                 document.getElementById('order-edit-{{ step.pk }}').style.display='';">
+                  <i class="fas fa-pencil-alt"></i>
+                </button>
+              </span>
+              <form method="post" action="{% url 'preparation:step_edit_order' step.pk %}"
+                    id="order-edit-{{ step.pk }}" class="form-inline" style="display:none;">
+                {% csrf_token %}
+                <input type="number" name="order" value="{{ step.order }}" min="0"
+                       class="form-control form-control-sm" style="width:4.5em;">
+                <button type="submit" class="btn btn-sm btn-success ml-1" title="Enregistrer">
+                  <i class="fas fa-check"></i>
+                </button>
+                <button type="button" class="btn btn-sm btn-secondary ml-1" title="Annuler"
+                        onclick="document.getElementById('order-edit-{{ step.pk }}').style.display='none';
+                                 document.getElementById('order-display-{{ step.pk }}').style.display='';">
+                  <i class="fas fa-times"></i>
+                </button>
+              </form>
+            </td>
+            <td>{{ step.name }}</td>
+            <td><code>{{ step.step_type }}</code></td>
+            <td>
+              {% if step.is_active %}<i class="fas fa-check text-success"></i>{% else %}<i class="fas fa-times text-muted"></i>{% endif %}
+            </td>
+            <td>
+              {% if step.is_pending %}
+                <span class="badge badge-warning">En attente</span>
+              {% elif step.last_status == "success" %}
+                <span class="badge badge-success">Succès</span>
+              {% elif step.last_status == "failed" %}
+                <span class="badge badge-danger">Échec</span>
+              {% else %}
+                <span class="badge badge-secondary">Jamais exécuté</span>
+              {% endif %}
+              {% if step.last_status == "failed" and step.last_error %}
+                <div class="text-danger small">{{ step.last_error }}</div>
+              {% endif %}
+            </td>
+            <td>{{ step.last_run_at|date:"d/m/Y H:i"|default:"—" }}</td>
+            <td>
+              <a href="{% url 'preparation:step_edit_config' step.pk %}" class="btn btn-sm btn-outline-secondary" title="Configurer">
+                <i class="fas fa-cog"></i>
+              </a>
+              <form method="post" action="{% url 'preparation:step_run' step.pk %}" class="d-inline">
+                {% csrf_token %}
+                <input type="hidden" name="categorie" value="{{ categorie_active }}">
+                <button type="submit" class="btn btn-sm btn-outline-primary js-exec-btn" {% if not db_exists %}disabled{% endif %}>
+                  <i class="fas fa-play"></i> Exécuter
+                </button>
+              </form>
+            </td>
+          </tr>
+        {% empty %}
+          <tr><td colspan="7" class="text-center text-muted">Aucune étape définie.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<script>
+  // Dès qu'une étape (ou "Exécuter tout") est lancée, on grise tous les boutons
+  // "Exécuter" pour empêcher un second déclenchement pendant que le traitement tourne
+  // (une écriture DuckDB à la fois de toute façon). La page se rechargeant après la
+  // redirection du serveur une fois le traitement terminé, les boutons redeviennent
+  // cliquables automatiquement — aucune réactivation manuelle n'est nécessaire.
+  document.querySelectorAll('form').forEach(function (form) {
+    if (form.querySelector('.js-exec-btn')) {
+      form.addEventListener('submit', function () {
+        document.querySelectorAll('.js-exec-btn').forEach(function (btn) {
+          btn.disabled = true;
+        });
+      });
+    }
+  });
+</script>
+{% endblock %}

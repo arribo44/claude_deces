@@ -1,0 +1,67 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Logs — Décès France{% endblock %}
+{% block page_title %}Logs du back office{% endblock %}
+
+{% block content %}
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>{{ total_count }} entrée(s)</span>
+    <div>
+      <button type="submit" form="log-filter-form" class="btn btn-primary btn-sm">
+        <i class="fas fa-filter mr-1"></i>Filtrer
+      </button>
+      <a href="{% url 'logs:log_list' %}" class="btn btn-secondary btn-sm">Réinitialiser</a>
+      <form method="post" action="{% url 'logs:log_purge' %}" class="d-inline"
+            onsubmit="return confirm('Purger définitivement les {{ total_count }} entrée(s) du journal ? Cette action est irréversible.');">
+        {% csrf_token %}
+        <button type="submit" class="btn btn-danger btn-sm" title="Purger le journal">
+          <i class="fas fa-trash-alt"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <form method="get" id="log-filter-form">
+      <table class="table table-striped table-sm mb-0">
+        <thead>
+          <tr>
+            {% for h in column_headers %}
+              <th class="text-nowrap">
+                <a href="{{ h.url }}" class="text-dark {% if h.active %}font-weight-bold{% endif %}" title="Trier">
+                  {{ h.label }} <i class="fas {{ h.icon }}"></i>
+                </a>
+              </th>
+            {% endfor %}
+            <th></th>
+          </tr>
+          <tr>
+            <th><input type="date" name="date" value="{{ date_filter }}" class="form-control form-control-sm"></th>
+            <th><input type="text" name="heure" value="{{ heure_filter }}" placeholder="ex. 14:32" class="form-control form-control-sm"></th>
+            <th><input type="text" name="libelle" value="{{ label_filter }}" placeholder="ex. Import" class="form-control form-control-sm"></th>
+            <th></th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for entry in entries %}
+            <tr>
+              <td>{{ entry.date }}</td>
+              <td>{{ entry.heure }}</td>
+              <td>{{ entry.label }}</td>
+              <td>
+                {% if entry.run_id %}
+                  <a href="{% url 'logs:log_detail' entry.pk %}" class="btn btn-sm btn-outline-primary" title="Détail des modifications">
+                    <i class="fas fa-list-ul"></i> Détail
+                  </a>
+                {% endif %}
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="4" class="text-center text-muted">Aucune entrée.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+  </div>
+</div>
+{% endblock %}

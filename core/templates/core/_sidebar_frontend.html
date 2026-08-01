@@ -1,0 +1,13 @@
+{% load core_extras %}
+<li class="nav-item">
+  <a href="{% url 'stats:stats_home' %}" class="nav-link {% nav_active 'stats' %}">
+    <i class="nav-icon fas fa-chart-bar"></i>
+    <p>Statistiques</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'login' %}" class="nav-link">
+    <i class="nav-icon fas fa-sign-in-alt"></i>
+    <p>Connexion back-office</p>
+  </a>
+</li>

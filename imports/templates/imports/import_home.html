@@ -1,0 +1,101 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Import — Décès France{% endblock %}
+{% block page_title %}Import de fichier Parquet{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-6">
+    <div class="card card-primary">
+      <div class="card-header"><h3 class="card-title">Charger un fichier dans DuckDB</h3></div>
+      <form method="post" action="{% url 'imports:import_run' %}">
+        {% csrf_token %}
+        <div class="card-body">
+          {% if not parquet_files %}
+            <p class="text-muted">Aucun fichier .parquet trouvé dans DATA/PARQUET/.</p>
+          {% else %}
+            <div class="form-group">
+              <label for="parquet_filename">Fichier parquet</label>
+              <select class="form-control" id="parquet_filename" name="parquet_filename" required>
+                {% for f in parquet_files %}
+                  <option value="{{ f }}">{{ f }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <p class="text-muted small mb-0">
+              Le chargement recrée entièrement la table <code>{{ runs.0.target_table|default:"deces" }}</code>
+              dans <code>DATA/DUCKDB/0_NETTOYAGE/prep_deces.db</code>. Cela peut prendre 20 à 30 secondes pour un
+              fichier volumineux.
+            </p>
+          {% endif %}
+        </div>
+        <div class="card-footer">
+          <button type="submit" class="btn btn-primary" {% if not parquet_files %}disabled{% endif %} id="import-submit-btn">
+            <i class="fas fa-upload mr-1"></i>Importer
+          </button>
+        </div>
+      </form>
+    </div>
+
+    <div class="callout {% if db_exists %}callout-success{% else %}callout-warning{% endif %}">
+      {% if db_exists %}
+        <i class="fas fa-check-circle mr-1"></i>La base <code>prep_deces.db</code> existe et est prête à être utilisée.
+      {% else %}
+        <i class="fas fa-exclamation-triangle mr-1"></i>Aucun import n'a encore été effectué : <code>prep_deces.db</code> n'existe pas.
+      {% endif %}
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">Historique des imports</h3></div>
+      <div class="card-body p-0">
+        <table class="table table-striped mb-0">
+          <thead>
+            <tr>
+              <th>Fichier</th>
+              <th>Statut</th>
+              <th>Lignes</th>
+              <th>Durée</th>
+              <th>Date</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for run in runs %}
+              <tr>
+                <td>{{ run.parquet_filename }}</td>
+                <td>
+                  {% if run.status == "success" %}
+                    <span class="badge badge-success">Succès</span>
+                  {% elif run.status == "failed" %}
+                    <span class="badge badge-danger">Échec</span>
+                  {% elif run.status == "running" %}
+                    <span class="badge badge-info">En cours</span>
+                  {% else %}
+                    <span class="badge badge-secondary">{{ run.get_status_display }}</span>
+                  {% endif %}
+                </td>
+                <td>{{ run.row_count|default:"—" }}</td>
+                <td>{% if run.duration_seconds %}{{ run.duration_seconds|floatformat:1 }} s{% else %}—{% endif %}</td>
+                <td>{{ run.created_at|date:"d/m/Y H:i" }}</td>
+              </tr>
+            {% empty %}
+              <tr><td colspan="5" class="text-center text-muted">Aucun import pour l'instant.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelector('form[action="{% url "imports:import_run" %}"]').addEventListener('submit', function () {
+    var btn = document.getElementById('import-submit-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm mr-1"></span>Import en cours…';
+  });
+</script>
+{% endblock %}

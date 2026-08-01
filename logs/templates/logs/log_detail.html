@@ -1,0 +1,57 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Détail — Logs — Décès France{% endblock %}
+{% block page_title %}Détail des modifications{% endblock %}
+
+{% block content %}
+<div class="mb-2">
+  <a href="{% url 'logs:log_list' %}" class="btn btn-sm btn-secondary">
+    <i class="fas fa-arrow-left mr-1"></i>Retour aux logs
+  </a>
+</div>
+
+<div class="card">
+  <div class="card-header text-muted">
+    {{ entry.label }}
+  </div>
+  <div class="card-header">
+    <span>{{ total_count }} enregistrement(s) modifié(s)</span>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-striped table-sm mb-0">
+      <thead>
+        <tr>
+          <th>Hash</th>
+          <th>Heure</th>
+          <th>Champ</th>
+          <th>Avant</th>
+          <th>Après</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for mod in modifications %}
+          {% for field in mod.changed_fields %}
+            <tr>
+              {% if forloop.first %}
+                <td rowspan="{{ mod.changed_fields|length }}"><code>{{ mod.id_hash|default:"—" }}</code></td>
+                <td rowspan="{{ mod.changed_fields|length }}">{{ mod.modified_at|date:"d/m/Y H:i:s" }}</td>
+              {% endif %}
+              <td>{{ field.field }}</td>
+              <td class="text-danger">{{ field.before|default:"—" }}</td>
+              <td class="text-success">{{ field.after|default:"—" }}</td>
+            </tr>
+          {% empty %}
+            <tr>
+              <td><code>{{ mod.id_hash|default:"—" }}</code></td>
+              <td>{{ mod.modified_at|date:"d/m/Y H:i:s" }}</td>
+              <td colspan="3" class="text-muted">Aucun champ suivi n'a changé.</td>
+            </tr>
+          {% endfor %}
+        {% empty %}
+          <tr><td colspan="5" class="text-center text-muted">Aucune modification enregistrée.</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,64 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Nouvelle étape — Décès France{% endblock %}
+{% block page_title %}Ajouter une étape de préparation{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-8">
+
+    {% if not selected_step_type %}
+      <div class="card">
+        <div class="card-header"><h3 class="card-title">Choisir un type d'étape</h3></div>
+        <div class="card-body">
+          {% if not step_types %}
+            <p class="text-muted">Aucun type d'étape n'est enregistré.</p>
+          {% else %}
+            <div class="list-group">
+              {% for slug, label in step_types %}
+                <a href="?step_type={{ slug }}" class="list-group-item list-group-item-action">{{ label }}</a>
+              {% endfor %}
+            </div>
+          {% endif %}
+        </div>
+      </div>
+    {% else %}
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">{{ handler.label }}</h3>
+        </div>
+        <form method="post" action="{% url 'preparation:step_create' %}">
+          {% csrf_token %}
+          <input type="hidden" name="step_type" value="{{ selected_step_type }}">
+          <div class="card-body">
+            {% if handler.description %}<p class="text-muted">{{ handler.description }}</p>{% endif %}
+
+            {% for field in meta_form %}
+              <div class="form-group">
+                <label for="{{ field.id_for_label }}">{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+              </div>
+            {% endfor %}
+
+            <hr>
+
+            {% for field in config_form %}
+              <div class="form-group">
+                <label>{{ field.label }}</label>
+                {{ field }}
+                {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+              </div>
+            {% endfor %}
+          </div>
+          <div class="card-footer">
+            <button type="submit" class="btn btn-primary">Enregistrer l'étape</button>
+            <a href="{% url 'preparation:step_list' %}" class="btn btn-secondary">Annuler</a>
+          </div>
+        </form>
+      </div>
+    {% endif %}
+
+  </div>
+</div>
+{% endblock %}

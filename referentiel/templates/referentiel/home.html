@@ -1,0 +1,97 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Référentiel — Décès France{% endblock %}
+{% block page_title %}Référentiel des lieux (GeoNames){% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Importer un fichier CSV</h3>
+      </div>
+      <div class="card-body">
+        {% if not available_files %}
+          <p class="text-muted">
+            Aucun fichier CSV trouvé (nom contenant "geonames") dans
+            <code>DATA/REFERENTIEL/</code>.
+          </p>
+        {% else %}
+          <form method="post" action="{% url 'referentiel:import' %}">
+            {% csrf_token %}
+            <div class="form-group">
+              <label>Fichier</label>
+              <select name="csv_filename" class="form-control">
+                {% for f in available_files %}
+                  <option value="{{ f }}">{{ f }}</option>
+                {% endfor %}
+              </select>
+            </div>
+            <button type="submit" class="btn btn-primary">
+              <i class="fas fa-file-import mr-1"></i>Importer
+            </button>
+          </form>
+        {% endif %}
+      </div>
+    </div>
+
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Purger</h3>
+      </div>
+      <div class="card-body">
+        <form method="post" action="{% url 'referentiel:purge_country' %}" class="form-inline mb-3"
+              onsubmit="return confirm('Supprimer toutes les entrées du pays sélectionné ?');">
+          {% csrf_token %}
+          <select name="country_code" class="form-control mr-2" {% if not country_counts %}disabled{% endif %}>
+            {% for code, count in country_counts %}
+              <option value="{{ code }}">{{ code }} ({{ count }})</option>
+            {% endfor %}
+          </select>
+          <button type="submit" class="btn btn-warning" {% if not country_counts %}disabled{% endif %}>
+            <i class="fas fa-eraser mr-1"></i>Purger ce pays
+          </button>
+        </form>
+
+        <form method="post" action="{% url 'referentiel:purge_all' %}"
+              onsubmit="return confirm('Supprimer TOUTES les entrées de la table geonames ? Cette action est irréversible.');">
+          {% csrf_token %}
+          <button type="submit" class="btn btn-danger" {% if not total_count %}disabled{% endif %}>
+            <i class="fas fa-trash-alt mr-1"></i>Purger toute la table
+          </button>
+        </form>
+      </div>
+    </div>
+  </div>
+
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title">État de la table</h3>
+        <a href="{% url 'referentiel:query' %}" class="btn btn-sm btn-outline-primary">
+          <i class="fas fa-terminal mr-1"></i>Requêter en SQL
+        </a>
+      </div>
+      <div class="card-body p-0">
+        <table class="table table-striped mb-0">
+          <thead>
+            <tr><th>Code pays</th><th>Enregistrements</th></tr>
+          </thead>
+          <tbody>
+            {% for code, count in country_counts %}
+              <tr><td>{{ code }}</td><td>{{ count }}</td></tr>
+            {% empty %}
+              <tr><td colspan="2" class="text-center text-muted">Table vide ou inexistante.</td></tr>
+            {% endfor %}
+          </tbody>
+          {% if country_counts %}
+            <tfoot>
+              <tr><th>Total</th><th>{{ total_count }}</th></tr>
+            </tfoot>
+          {% endif %}
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

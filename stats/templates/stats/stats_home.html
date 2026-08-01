@@ -1,0 +1,119 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize static %}
+
+{% block title %}Statistiques — Décès France{% endblock %}
+{% block page_title %}Statistiques{% endblock %}
+
+{% block extra_css %}
+<style>
+  /* KPI ~3x plus petits que le small-box AdminLTE par défaut (h3: 2.2rem, icône: 90px, padding: 10px) */
+  .kpi-box { margin-bottom: 10px; }
+  .kpi-box > .inner { padding: 6px 10px; }
+  .kpi-box > .inner h3 { font-size: .75rem; margin: 0 0 2px; }
+  .kpi-box > .inner p { font-size: .65rem; margin: 0; }
+  .kpi-box > .icon > i { font-size: 30px; top: 8px; right: 10px; }
+</style>
+{% endblock %}
+
+{% block content %}
+{% if not db_exists %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Les données ne sont pas encore disponibles.
+  </div>
+{% endif %}
+
+<div class="row">
+  <div class="col-lg-4 col-md-6 col-12">
+    <div class="small-box bg-primary kpi-box">
+      <div class="inner">
+        <h3>{{ kpis.total|intcomma }}</h3>
+        <p>Nombre d'enregistrements</p>
+      </div>
+      <div class="icon"><i class="fas fa-users"></i></div>
+    </div>
+  </div>
+
+  <div class="col-lg-4 col-md-6 col-12">
+    <div class="small-box bg-info kpi-box">
+      <div class="inner">
+        <h3>{{ kpis.hommes|intcomma }}</h3>
+        <p>Nombre d'hommes</p>
+      </div>
+      <div class="icon"><i class="fas fa-mars"></i></div>
+    </div>
+  </div>
+
+  <div class="col-lg-4 col-md-6 col-12">
+    <div class="small-box kpi-box" style="background-color:#e83e8c;color:#fff;">
+      <div class="inner">
+        <h3>{{ kpis.femmes|intcomma }}</h3>
+        <p>Nombre de femmes</p>
+      </div>
+      <div class="icon"><i class="fas fa-venus"></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="row justify-content-center">
+  <div class="col-lg-4 col-md-6 col-12">
+    <div class="small-box bg-warning kpi-box">
+      <div class="inner">
+        <h3>{{ kpis.naissance_erronee|intcomma }}</h3>
+        <p>Dates de naissance erronées</p>
+      </div>
+      <div class="icon"><i class="fas fa-exclamation-triangle"></i></div>
+    </div>
+  </div>
+
+  <div class="col-lg-4 col-md-6 col-12">
+    <div class="small-box bg-danger kpi-box">
+      <div class="inner">
+        <h3>{{ kpis.deces_errone|intcomma }}</h3>
+        <p>Dates de décès erronées</p>
+      </div>
+      <div class="icon"><i class="fas fa-exclamation-circle"></i></div>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title"><i class="fas fa-chart-bar mr-1"></i>Nombre d'enregistrements par année</h3>
+  </div>
+  <div class="card-body">
+    {% if chart_years == "[]" %}
+      <p class="text-muted mb-0">Aucune donnée à afficher.</p>
+    {% else %}
+      <canvas id="chart-annees" style="min-height:300px;"></canvas>
+    {% endif %}
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+{% if chart_years != "[]" %}
+<script src="{% static 'vendor/plugins/chart.js/chart.min.js' %}"></script>
+<script>
+  new Chart(document.getElementById('chart-annees').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: {{ chart_years }},
+      datasets: [{
+        label: "Nombre d'enregistrements",
+        data: {{ chart_counts }},
+        backgroundColor: '#007bff'
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      scales: {
+        y: { beginAtZero: true }
+      },
+      plugins: {
+        legend: { display: false }
+      }
+    }
+  });
+</script>
+{% endif %}
+{% endblock %}

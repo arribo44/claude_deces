@@ -1,0 +1,70 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}Export — Décès France{% endblock %}
+{% block page_title %}Export des données{% endblock %}
+
+{% block content %}
+<div class="row">
+  <div class="col-md-6">
+    <div class="card card-primary">
+      <div class="card-header"><h3 class="card-title">Exporter des données</h3></div>
+      <form method="post">
+        {% csrf_token %}
+        <div class="card-body">
+
+          {% if form.non_field_errors %}
+            <div class="alert alert-danger">{{ form.non_field_errors }}</div>
+          {% endif %}
+
+          <div class="form-group">
+            <label>Format</label>
+            <div>
+              {% for radio in form.export_format %}
+                <div class="form-check form-check-inline">
+                  {{ radio.tag }}
+                  <label class="form-check-label" for="{{ radio.id_for_label }}">{{ radio.choice_label }}</label>
+                </div>
+              {% endfor %}
+            </div>
+          </div>
+
+          <hr>
+          <p class="text-muted small">Cochez un ou plusieurs filtres. Les lignes exportées sont celles qui
+            correspondent à <strong>au moins un</strong> des filtres cochés.</p>
+
+          <div class="form-check mb-2">
+            {{ form.filter_year }}
+            <label class="form-check-label" for="{{ form.filter_year.id_for_label }}">{{ form.filter_year.label }}</label>
+          </div>
+          <div class="form-group ml-4">
+            <label for="{{ form.year.id_for_label }}">{{ form.year.label }}</label>
+            {{ form.year }}
+            {% for error in form.year.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+          </div>
+
+          <div class="form-check mb-2">
+            {{ form.filter_missing_name }}
+            <label class="form-check-label" for="{{ form.filter_missing_name.id_for_label }}">{{ form.filter_missing_name.label }}</label>
+          </div>
+
+        </div>
+        <div class="card-footer">
+          <button type="submit" class="btn btn-primary" id="export-submit-btn">
+            <i class="fas fa-file-export mr-1"></i>Exporter
+          </button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+  document.querySelector('form').addEventListener('submit', function () {
+    var btn = document.getElementById('export-submit-btn');
+    btn.disabled = true;
+    btn.innerHTML = '<span class="spinner-border spinner-border-sm mr-1"></span>Export en cours…';
+  });
+</script>
+{% endblock %}

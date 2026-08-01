@@ -1,0 +1,50 @@
+{% load core_extras %}
+<li class="nav-item">
+  <a href="{% url 'imports:import_home' %}" class="nav-link {% nav_active 'imports' %}">
+    <i class="nav-icon fas fa-file-import"></i>
+    <p>Import</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'databrowse:deces_list' %}" class="nav-link {% nav_active 'databrowse' %}">
+    <i class="nav-icon fas fa-table"></i>
+    <p>Données</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'diagnostics:check_list' %}" class="nav-link {% nav_active 'diagnostics' %}">
+    <i class="nav-icon fas fa-stethoscope"></i>
+    <p>Diagnostique</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'preparation:step_list' %}" class="nav-link {% nav_active 'preparation' %}">
+    <i class="nav-icon fas fa-tools"></i>
+    <p>Préparation</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'export:export_home' %}" class="nav-link {% nav_active 'export' %}">
+    <i class="nav-icon fas fa-file-export"></i>
+    <p>Export</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'referentiel:home' %}" class="nav-link {% nav_active 'referentiel' %}">
+    <i class="nav-icon fas fa-map-marker-alt"></i>
+    <p>Référentiel</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'logs:log_list' %}" class="nav-link {% nav_active 'logs' %}">
+    <i class="nav-icon fas fa-list-alt"></i>
+    <p>Logs</p>
+  </a>
+</li>
+<li class="nav-header">SITE PUBLIC</li>
+<li class="nav-item">
+  <a href="{% url 'stats:stats_home' %}" class="nav-link" target="_blank">
+    <i class="nav-icon fas fa-chart-bar"></i>
+    <p>Statistiques <i class="fas fa-external-link-alt ml-1" style="font-size:.7em;"></i></p>
+  </a>
+</li>
