@@ -3,7 +3,7 @@ from django.conf import settings
 from core.duckdb_utils import get_columns
 
 
-def build_where(con, filters: dict):
+def build_where(con, filters: dict, table: str = None):
     """filters : dict {nom_colonne: valeur_filtre_brute}. Seules les colonnes non vides et
     existant réellement dans le schéma courant sont prises en compte (défense contre un
     paramètre d'URL périmé pointant vers une colonne supprimée depuis par une étape de
@@ -13,8 +13,11 @@ def build_where(con, filters: dict):
 
     Si la valeur saisie contient '%' ou '?', elle est utilisée telle quelle comme motif
     ILIKE ('%' = 0..n caractères, '?' traduit en '_' = exactement 1 caractère). Sinon elle
-    est enveloppée dans '%valeur%' pour une recherche "contient" classique."""
-    valid_columns = set(get_columns(con))
+    est enveloppée dans '%valeur%' pour une recherche "contient" classique.
+
+    table : par défaut settings.DUCKDB_TABLE_NAME ; passé explicitement par les appelants
+    ciblant une autre table (ex. donnees_prod)."""
+    valid_columns = set(get_columns(con, table_name=table))
     clauses, params = [], []
     for col, value in filters.items():
         if not value or col not in valid_columns:
@@ -28,8 +31,8 @@ def build_where(con, filters: dict):
     return where_sql, params
 
 
-def get_total_count(con, where_sql: str, params: list) -> int:
-    table = settings.DUCKDB_TABLE_NAME
+def get_total_count(con, where_sql: str, params: list, table: str = None) -> int:
+    table = table or settings.DUCKDB_TABLE_NAME
     return con.execute(f"SELECT COUNT(*) FROM {table} {where_sql}", params).fetchone()[0]
 
 
@@ -42,11 +45,16 @@ def get_page(
     page_size: int,
     sort_col: str,
     sort_dir: str,
+    table: str = None,
 ):
     """sort_col doit avoir été validé contre les colonnes réelles et sort_dir contre
     {"asc", "desc"} par l'appelant : les deux sont interpolés directement dans le SQL car
-    DuckDB ne paramétrise ni les identifiants de colonne ni le mot-clé ASC/DESC."""
-    table = settings.DUCKDB_TABLE_NAME
+    DuckDB ne paramétrise ni les identifiants de colonne ni le mot-clé ASC/DESC.
+
+    table : par défaut settings.DUCKDB_TABLE_NAME (base de préparation) ; passé
+    explicitement par les appelants ciblant une autre base/table (ex. donnees_prod, sur la
+    base 1_FINALE)."""
+    table = table or settings.DUCKDB_TABLE_NAME
     offset = (page - 1) * page_size
     columns_sql = ", ".join(f'"{c}"' for c in columns)
     order_sql = f'"{sort_col}" {sort_dir.upper()}' if sort_col in columns else "1"

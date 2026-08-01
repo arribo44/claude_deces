@@ -42,6 +42,7 @@ INSTALLED_APPS = [
     'imports',
     'preparation',
     'databrowse',
+    'donnees_prod',
     'diagnostics',
     'stats',
     'export',
@@ -146,6 +147,16 @@ DUCKDB_PREP_PATH = DUCKDB_NETTOYAGE_DIR / 'prep_deces.db'
 DUCKDB_WRITE_LOCK_PATH = DUCKDB_NETTOYAGE_DIR / '.prep_deces.lock'
 DUCKDB_TABLE_NAME = 'deces'
 
+# Base DuckDB "finale" : tables de restitution dérivées de prep_deces.db (ex. PRENOMS),
+# construites par des étapes de préparation dédiées via ATTACH sur la connexion prep_deces.db
+# déjà fournie par le framework (voir preparation/steps/create_prenoms_table.py et
+# fill_prenoms.py). DUCKDB_FINALE_WRITE_LOCK_PATH sert aux écritures directes hors étapes
+# de préparation (ex. purge depuis donnees_prod/views.py).
+DUCKDB_FINALE_DIR = DATA_DIR / 'DUCKDB' / '1_FINALE'
+DUCKDB_FINALE_PATH = DUCKDB_FINALE_DIR / 'deces.db'
+DUCKDB_FINALE_WRITE_LOCK_PATH = DUCKDB_FINALE_DIR / '.deces_finale.lock'
+PRENOMS_TABLE_NAME = 'PRENOMS'
+
 EXPORT_CSV_DIR = DATA_DIR / 'EXPORT' / 'CSV'
 EXPORT_PARQUET_DIR = DATA_DIR / 'EXPORT' / 'PARQUET'
 
@@ -159,6 +170,12 @@ MORTALITY_TABLE_V2_PATH = REFERENTIEL_DIR / 'mortalite_par_generation_v2.csv'
 # des appellations successives par code (ex. "URSS" puis "Russie") ; on retient la dernière
 # rencontrée dans le fichier comme libellé courant (voir preparation/steps/add_geo_columns.py).
 COUNTRY_CODE_TABLE_PATH = REFERENTIEL_DIR / 'pays.csv'
+# Référentiel des communes françaises (COG INSEE v_commune_2025.csv, colonne LIBELLE)
+# enrichi de latitude/longitude GeoNames par code INSEE (voir
+# DATA/REFERENTIEL/merge_communes_geonames.py). Sert à diagnostiquer/corriger
+# "commune_naissance" par rapport au code "code_insee_naissance" (voir diagnostics/checks.py
+# et preparation/steps/fix_commune_naissance.py).
+COMMUNES_GEONAMES_TABLE_PATH = REFERENTIEL_DIR / 'france_communes_2025_geonames.csv'
 
 # Base DuckDB dédiée aux données référentielles "lieux" (GeoNames), distincte de la base de
 # préparation des décès : verrou d'écriture propre, pas de contention avec les étapes de

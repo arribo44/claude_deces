@@ -1,9 +1,26 @@
 {% load core_extras %}
-<li class="nav-item">
-  <a href="{% url 'stats:stats_home' %}" class="nav-link {% nav_active 'stats' %}">
+<li class="nav-item has-treeview {% active_app 'stats' %}">
+  <a href="#" class="nav-link {% nav_active 'stats' %}">
     <i class="nav-icon fas fa-chart-bar"></i>
-    <p>Statistiques</p>
+    <p>
+      Statistiques
+      <i class="right fas fa-angle-left"></i>
+    </p>
   </a>
+  <ul class="nav nav-treeview">
+    <li class="nav-item">
+      <a href="{% url 'stats:stats_home' %}" class="nav-link {% if request.resolver_match.url_name == 'stats_home' %}active{% endif %}">
+        <i class="far fa-circle nav-icon"></i>
+        <p>Générale</p>
+      </a>
+    </li>
+    <li class="nav-item">
+      <a href="{% url 'stats:prenoms_dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'prenoms_dashboard' %}active{% endif %}">
+        <i class="far fa-circle nav-icon"></i>
+        <p>Prénoms</p>
+      </a>
+    </li>
+  </ul>
 </li>
 <li class="nav-item">
   <a href="{% url 'login' %}" class="nav-link">

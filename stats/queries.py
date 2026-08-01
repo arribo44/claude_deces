@@ -8,26 +8,36 @@ def get_kpis(con) -> dict:
         SELECT
             COUNT(*) AS total,
             COUNT(*) FILTER (WHERE sexe = 'M') AS hommes,
-            COUNT(*) FILTER (WHERE sexe = 'F') AS femmes,
-            COUNT(*) FILTER (WHERE date_naissance0 IS NOT NULL AND date_naissance IS NULL) AS naissance_erronee,
-            COUNT(*) FILTER (WHERE date_deces0 IS NOT NULL AND date_deces IS NULL) AS deces_errone
+            COUNT(*) FILTER (WHERE sexe = 'F') AS femmes
         FROM {table}
         """
     ).fetchone()
-    keys = ["total", "hommes", "femmes", "naissance_erronee", "deces_errone"]
+    keys = ["total", "hommes", "femmes"]
     return dict(zip(keys, row))
 
 
-def get_counts_by_year(con) -> list[tuple[int, int]]:
-    """Nombre d'enregistrements par année (colonne fichier_origine), de 1970 à la dernière année."""
+def get_counts_by_year_by_sexe(con) -> dict:
+    """Nombre d'enregistrements par année (colonne fichier_origine), de 1970 à la dernière
+    année, décomposé par sexe. Les trois séries partagent le même axe d'années (0 si aucun
+    enregistrement pour ce sexe cette année-là) pour permettre de switcher Tout/Hommes/
+    Femmes sur le même graphique sans recharger la page."""
     table = settings.DUCKDB_TABLE_NAME
     rows = con.execute(
         f"""
-        SELECT TRY_CAST(fichier_origine AS INTEGER) AS annee, COUNT(*) AS nb
+        SELECT
+            TRY_CAST(fichier_origine AS INTEGER) AS annee,
+            COUNT(*) AS total,
+            COUNT(*) FILTER (WHERE sexe = 'M') AS hommes,
+            COUNT(*) FILTER (WHERE sexe = 'F') AS femmes
         FROM {table}
         WHERE TRY_CAST(fichier_origine AS INTEGER) >= 1970
         GROUP BY annee
         ORDER BY annee
         """
     ).fetchall()
-    return [(int(annee), nb) for annee, nb in rows]
+    return {
+        "annees": [int(r[0]) for r in rows],
+        "total": [r[1] for r in rows],
+        "hommes": [r[2] for r in rows],
+        "femmes": [r[3] for r in rows],
+    }

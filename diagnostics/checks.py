@@ -11,6 +11,10 @@ réelle : mois ou jour absent (00), mois > 12, jour hors plage du mois (ex. jour
 mois de 30 jours, 29 février une année non bissextile), etc.
 """
 
+from django.conf import settings
+
+_COMMUNES_REF_PATH = str(settings.COMMUNES_GEONAMES_TABLE_PATH).replace("'", "''")
+
 CHECKS = [
     {
         "slug": "nom_vide",
@@ -86,6 +90,24 @@ CHECKS = [
             "légitime et n'est pas concerné par ce diagnostic."
         ),
         "where_sql": "\"commune_naissance\" LIKE 'A %'",
+    },
+    {
+        "slug": "commune_naissance_incorrecte",
+        "label": "Commune de naissance incorrecte (référentiel INSEE)",
+        "description": (
+            "Enregistrements dont \"code_insee_naissance\" existe dans le référentiel des "
+            "communes françaises (COG INSEE, voir DATA/REFERENTIEL/"
+            "france_communes_2025_geonames.csv) mais dont \"commune_naissance\" ne "
+            "correspond pas au libellé officiel de ce code (accents et casse mis à part)."
+        ),
+        "where_sql": (
+            "\"code_insee_naissance\" IS NOT NULL AND \"code_insee_naissance\" != '' "
+            "AND EXISTS ("
+            f"SELECT 1 FROM read_csv('{_COMMUNES_REF_PATH}', header=true) c "
+            "WHERE c.COM = \"code_insee_naissance\" "
+            "AND upper(strip_accents(c.LIBELLE)) != \"commune_naissance\""
+            ")"
+        ),
     },
 ]
 

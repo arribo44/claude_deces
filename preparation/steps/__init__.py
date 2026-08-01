@@ -17,3 +17,11 @@ from . import add_computed_columns  # noqa: F401
 from . import add_week_columns  # noqa: F401
 from . import add_geo_columns  # noqa: F401
 from . import drop_unused_columns  # noqa: F401
+from . import fix_commune_naissance  # noqa: F401
+from . import add_commune_deces_column  # noqa: F401
+from . import fill_commune_deces  # noqa: F401
+from . import add_iso_distance_columns  # noqa: F401
+from . import fill_iso_columns  # noqa: F401
+from . import fill_distance  # noqa: F401
+from . import create_prenoms_table  # noqa: F401
+from . import fill_prenoms  # noqa: F401

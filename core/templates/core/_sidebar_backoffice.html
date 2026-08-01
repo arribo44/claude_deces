@@ -8,7 +8,13 @@
 <li class="nav-item">
   <a href="{% url 'databrowse:deces_list' %}" class="nav-link {% nav_active 'databrowse' %}">
     <i class="nav-icon fas fa-table"></i>
-    <p>Données</p>
+    <p>Données PREP</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'donnees_prod:list' %}" class="nav-link {% nav_active 'donnees_prod' %}">
+    <i class="nav-icon fas fa-table"></i>
+    <p>Données PROD</p>
   </a>
 </li>
 <li class="nav-item">
@@ -32,7 +38,7 @@
 <li class="nav-item">
   <a href="{% url 'referentiel:home' %}" class="nav-link {% nav_active 'referentiel' %}">
     <i class="nav-icon fas fa-map-marker-alt"></i>
-    <p>Référentiel</p>
+    <p>Référentiels</p>
   </a>
 </li>
 <li class="nav-item">

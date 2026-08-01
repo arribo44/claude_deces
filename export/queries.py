@@ -37,10 +37,13 @@ def get_export_count(con, where_sql: str, params: list) -> int:
     return con.execute(f"SELECT COUNT(*) FROM {table} WHERE {where_sql}", params).fetchone()[0]
 
 
-def export_to_file(con, where_sql: str, params: list, dest_path: str, fmt: str):
+def export_to_file(con, where_sql: str, params: list, dest_path: str, fmt: str, table: str = None):
     """Écrit le résultat filtré dans dest_path. CSV : séparateur ';', UTF-8 (défaut DuckDB
-    en écriture). Parquet : format natif DuckDB."""
-    table = settings.DUCKDB_TABLE_NAME
+    en écriture). Parquet : format natif DuckDB.
+
+    table : par défaut settings.DUCKDB_TABLE_NAME ; passé explicitement par les appelants
+    ciblant une autre table (ex. donnees_prod)."""
+    table = table or settings.DUCKDB_TABLE_NAME
     if fmt == "csv":
         copy_options = "(HEADER, DELIMITER ';')"
     elif fmt == "parquet":

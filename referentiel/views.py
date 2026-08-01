@@ -8,10 +8,12 @@ from django.urls import reverse
 
 from core import duckdb_utils
 
-from . import geonames
+from . import communes, geonames
 from .models import HISTORY_LIMIT, FavoriteQuery, QueryHistoryEntry
 
 QUERY_ROW_LIMIT = 500
+PAGE_SIZE_CHOICES = [25, 50, 100, 200, 500]
+DEFAULT_PAGE_SIZE = 50
 
 
 def _read_connection():
@@ -144,6 +146,93 @@ def referentiel_query(request):
         "favorites": favorites,
     }
     return render(request, "referentiel/query.html", context)
+
+
+@login_required(login_url="login")
+def referentiel_communes(request):
+    try:
+        page = max(1, int(request.GET.get("page", 1)))
+    except ValueError:
+        page = 1
+
+    try:
+        page_size = int(request.GET.get("page_size", DEFAULT_PAGE_SIZE))
+    except ValueError:
+        page_size = DEFAULT_PAGE_SIZE
+    if page_size not in PAGE_SIZE_CHOICES:
+        page_size = DEFAULT_PAGE_SIZE
+
+    context = {
+        "csv_exists": communes.csv_exists(),
+        "columns": [],
+        "column_headers": [],
+        "filters": {},
+        "page": page,
+        "page_size": page_size,
+        "page_size_choices": PAGE_SIZE_CHOICES,
+        "rows": [],
+        "total_count": 0,
+        "total_pages": 0,
+    }
+
+    if communes.csv_exists():
+        con = communes.connect()
+        columns = communes.get_columns(con)
+        filters = {col: request.GET.get(col, "").strip() for col in columns}
+
+        sort_col = request.GET.get("sort", "")
+        if sort_col not in columns:
+            sort_col = columns[0] if columns else ""
+        sort_dir = request.GET.get("dir", "asc")
+        if sort_dir not in ("asc", "desc"):
+            sort_dir = "asc"
+
+        where_sql, params = communes.build_where(con, filters)
+        total_count = communes.get_total_count(con, where_sql, params)
+        total_pages = max(1, (total_count + page_size - 1) // page_size)
+        page = min(page, total_pages)
+        rows = communes.get_page(con, columns, where_sql, params, page, page_size, sort_col, sort_dir)
+
+        base_qs = request.GET.copy()
+        for key in ("sort", "dir", "page"):
+            base_qs.pop(key, None)
+        base_qs_encoded = base_qs.urlencode()
+
+        nav_qs = request.GET.copy()
+        nav_qs.pop("page", None)
+        nav_qs_encoded = nav_qs.urlencode()
+
+        column_headers = []
+        for col in columns:
+            is_active = col == sort_col
+            if is_active:
+                next_dir = "desc" if sort_dir == "asc" else "asc"
+                icon = "fa-sort-up" if sort_dir == "asc" else "fa-sort-down"
+            else:
+                next_dir = "asc"
+                icon = "fa-sort"
+            sep = "&" if base_qs_encoded else ""
+            url = f"?{base_qs_encoded}{sep}sort={col}&dir={next_dir}"
+            column_headers.append({"name": col, "url": url, "icon": icon, "active": is_active})
+
+        context.update(
+            {
+                "columns": columns,
+                "column_headers": column_headers,
+                "filters": filters,
+                "page": page,
+                "page_size": page_size,
+                "rows": rows,
+                "total_count": total_count,
+                "total_pages": total_pages,
+                "has_prev": page > 1,
+                "has_next": page < total_pages,
+                "nav_qs": nav_qs_encoded,
+            }
+        )
+        con.close()
+
+    return render(request, "referentiel/communes.html", context)
 
 
 @login_required(login_url="login")

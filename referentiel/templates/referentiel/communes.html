@@ -1,0 +1,112 @@
+{% extends "core/base_backoffice.html" %}
+{% load core_extras %}
+
+{% block title %}Communes françaises — Référentiels{% endblock %}
+{% block page_title %}Référentiel des communes françaises{% endblock %}
+
+{% block content %}
+<div class="mb-2">
+  <a href="{% url 'referentiel:home' %}" class="btn btn-sm btn-secondary">
+    <i class="fas fa-arrow-left mr-1"></i>Retour aux référentiels
+  </a>
+</div>
+
+{% if not csv_exists %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Fichier introuvable :
+    <code>DATA/REFERENTIEL/france_communes_2025_geonames.csv</code>. Générez-le d'abord via
+    <code>DATA/REFERENTIEL/merge_communes_geonames.py</code>.
+  </div>
+{% else %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <span>{{ total_count }} commune(s)</span>
+    <div>
+      <button type="submit" form="communes-filter-form" class="btn btn-primary btn-sm">
+        <i class="fas fa-filter mr-1"></i>Filtrer
+      </button>
+      <a href="{% url 'referentiel:communes' %}" class="btn btn-secondary btn-sm">Réinitialiser</a>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <form method="get" id="communes-filter-form">
+      <table class="table table-striped table-sm mb-0">
+        <thead>
+          <tr>
+            {% for h in column_headers %}
+              <th class="text-nowrap">
+                <a href="{{ h.url }}" class="text-dark {% if h.active %}font-weight-bold{% endif %}" title="Trier">
+                  {{ h.name }} <i class="fas {{ h.icon }}"></i>
+                </a>
+              </th>
+            {% endfor %}
+          </tr>
+          <tr>
+            {% for col in columns %}
+              <th>
+                <input type="text" name="{{ col }}" value="{{ filters|dict_get:col }}" class="form-control form-control-sm"
+                       title="Jokers : % = plusieurs caractères, ? = un seul caractère">
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              {% for val in row.values %}<td>{{ val }}</td>{% endfor %}
+            </tr>
+          {% empty %}
+            <tr><td colspan="{{ columns|length }}" class="text-center text-muted">Aucun résultat.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+  </div>
+  <div class="card-footer d-flex justify-content-between align-items-center flex-wrap">
+    <form method="get" class="form-inline mb-0">
+      {% for key, value in request.GET.items %}
+        {% if key != 'page' and key != 'page_size' %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endif %}
+      {% endfor %}
+      <label class="mr-1 mb-0 small">Par page :</label>
+      <select name="page_size" class="form-control form-control-sm mr-3" style="width:auto;"
+              onchange="this.form.page.value=1; this.form.submit();">
+        {% for size in page_size_choices %}
+          <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+      <label class="mr-1 mb-0 small">Page :</label>
+      <input type="number" name="page" value="{{ page }}" min="1" max="{{ total_pages }}"
+             class="form-control form-control-sm mr-1" style="width:4.5em;">
+      <span class="mr-2 text-muted">/ {{ total_pages }}</span>
+      <button type="submit" class="btn btn-sm btn-outline-secondary" title="Aller à la page">
+        <i class="fas fa-arrow-right"></i>
+      </button>
+    </form>
+    <div>
+      {% with qs=nav_qs %}
+        <a class="btn btn-sm btn-outline-secondary {% if not has_prev %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page=1" title="Première page">
+          <i class="fas fa-angle-double-left"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_prev %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ page|add:'-1' }}" title="Page précédente">
+          <i class="fas fa-angle-left"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ page|add:'1' }}" title="Page suivante">
+          <i class="fas fa-angle-right"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ total_pages }}" title="Dernière page">
+          <i class="fas fa-angle-double-right"></i>
+        </a>
+      {% endwith %}
+    </div>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}

@@ -1,0 +1,158 @@
+{% extends "core/base_backoffice.html" %}
+{% load core_extras %}
+
+{% block title %}Données PROD — Décès France{% endblock %}
+{% block page_title %}Données PROD{% endblock %}
+
+{% block content %}
+{% if not db_exists %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Base de production introuvable
+    (<code>DATA/DUCKDB/1_FINALE/deces.db</code>) : générez d'abord une table depuis le back
+    office <a href="{% url 'preparation:step_list' %}">Préparation</a>.
+  </div>
+{% elif not tables %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Aucune table dans la base de production
+    pour l'instant.
+  </div>
+{% else %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <div class="form-inline">
+      <label class="mr-2 mb-0">Table :</label>
+      <select name="table" form="data-filter-form" class="form-control form-control-sm mr-2"
+              onchange="this.form.submit()">
+        {% for t in tables %}
+          <option value="{{ t }}" {% if t == table %}selected{% endif %}>{{ t }}</option>
+        {% endfor %}
+      </select>
+      <span>{{ total_count }} résultat(s)</span>
+    </div>
+    <div>
+      <button type="submit" form="data-filter-form" class="btn btn-primary btn-sm">
+        <i class="fas fa-filter mr-1"></i>Filtrer
+      </button>
+      <a href="{% url 'donnees_prod:list' %}?table={{ table }}" class="btn btn-secondary btn-sm">Réinitialiser</a>
+      <form method="post" action="{% url 'donnees_prod:export' %}" class="d-inline">
+        {% csrf_token %}
+        <input type="hidden" name="table" value="{{ table }}">
+        {% for col in columns %}
+          {% with value=filters|dict_get:col %}
+            {% if value %}<input type="hidden" name="{{ col }}" value="{{ value }}">{% endif %}
+          {% endwith %}
+        {% endfor %}
+        <button type="submit" class="btn btn-success btn-sm"
+          {% if not total_count %}disabled{% endif %}
+          {% if total_count > export_max_threshold %}
+            disabled title="Export refusé : {{ total_count }} enregistrements dépassent la limite de {{ export_max_threshold }}. Affinez les filtres."
+          {% elif total_count > export_warn_threshold %}
+            title="Exporter en CSV"
+            onclick="return confirm('Vous allez exporter {{ total_count }} enregistrements. Continuer ?');"
+          {% else %}
+            title="Exporter en CSV"
+          {% endif %}>
+          <i class="fas fa-file-csv mr-1"></i>Exporter
+        </button>
+      </form>
+      <form method="post" action="{% url 'donnees_prod:purge' %}" class="d-inline"
+            onsubmit="return confirm(this.fichier.value ? ('Supprimer les lignes de l\'année ' + this.fichier.value + ' pour la table {{ table }} ? Cette action est irréversible.') : ('Supprimer TOUTES les lignes de la table {{ table }} ? Cette action est irréversible.'));">
+        {% csrf_token %}
+        <input type="hidden" name="table" value="{{ table }}">
+        {% if fichier_values %}
+          <select name="fichier" class="form-control form-control-sm d-inline-block mr-1" style="width:auto;">
+            <option value="">Toute la table</option>
+            {% for f in fichier_values %}
+              <option value="{{ f }}">Année {{ f }}</option>
+            {% endfor %}
+          </select>
+        {% endif %}
+        <button type="submit" class="btn btn-danger btn-sm" title="Purger">
+          <i class="fas fa-trash-alt"></i>
+        </button>
+      </form>
+    </div>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <form method="get" id="data-filter-form">
+      <table class="table table-striped table-sm mb-0">
+        <thead>
+          <tr>
+            {% for h in column_headers %}
+              <th class="text-nowrap">
+                <a href="{{ h.url }}" class="text-dark {% if h.active %}font-weight-bold{% endif %}" title="Trier">
+                  {{ h.name }} <i class="fas {{ h.icon }}"></i>
+                </a>
+              </th>
+            {% endfor %}
+          </tr>
+          <tr>
+            {% for col in columns %}
+              <th>
+                <input type="text" name="{{ col }}" value="{{ filters|dict_get:col }}" class="form-control form-control-sm"
+                       title="Jokers : % = plusieurs caractères, ? = un seul caractère">
+              </th>
+            {% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for row in rows %}
+            <tr>
+              {% for val in row.values %}<td>{{ val }}</td>{% endfor %}
+            </tr>
+          {% empty %}
+            <tr><td colspan="{{ columns|length }}" class="text-center text-muted">Aucun résultat.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </form>
+  </div>
+  <div class="card-footer d-flex justify-content-between align-items-center flex-wrap">
+    <form method="get" class="form-inline mb-0">
+      <input type="hidden" name="table" value="{{ table }}">
+      {% for key, value in request.GET.items %}
+        {% if key != 'page' and key != 'page_size' and key != 'table' %}
+          <input type="hidden" name="{{ key }}" value="{{ value }}">
+        {% endif %}
+      {% endfor %}
+      <label class="mr-1 mb-0 small">Par page :</label>
+      <select name="page_size" class="form-control form-control-sm mr-3" style="width:auto;"
+              onchange="this.form.page.value=1; this.form.submit();">
+        {% for size in page_size_choices %}
+          <option value="{{ size }}" {% if size == page_size %}selected{% endif %}>{{ size }}</option>
+        {% endfor %}
+      </select>
+      <label class="mr-1 mb-0 small">Page :</label>
+      <input type="number" name="page" value="{{ page }}" min="1" max="{{ total_pages }}"
+             class="form-control form-control-sm mr-1" style="width:4.5em;">
+      <span class="mr-2 text-muted">/ {{ total_pages }}</span>
+      <button type="submit" class="btn btn-sm btn-outline-secondary" title="Aller à la page">
+        <i class="fas fa-arrow-right"></i>
+      </button>
+    </form>
+    <div>
+      {% with qs=nav_qs %}
+        <a class="btn btn-sm btn-outline-secondary {% if not has_prev %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page=1" title="Première page">
+          <i class="fas fa-angle-double-left"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_prev %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ page|add:'-1' }}" title="Page précédente">
+          <i class="fas fa-angle-left"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ page|add:'1' }}" title="Page suivante">
+          <i class="fas fa-angle-right"></i>
+        </a>
+        <a class="btn btn-sm btn-outline-secondary {% if not has_next %}disabled{% endif %}"
+           href="?{% if qs %}{{ qs }}&{% endif %}page={{ total_pages }}" title="Dernière page">
+          <i class="fas fa-angle-double-right"></i>
+        </a>
+      {% endwith %}
+    </div>
+  </div>
+</div>
+
+{% endif %}
+{% endblock %}

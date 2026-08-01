@@ -88,6 +88,18 @@ def table_exists(con, table_name: str = None) -> bool:
     return bool(row and row[0])
 
 
+def list_tables(con) -> list[str]:
+    """Tables de base (hors vues) présentes dans la connexion courante, par ordre
+    alphabétique. Utilisé pour peupler dynamiquement un sélecteur de table (ex. la base
+    1_FINALE, qui accueille "PRENOMS" puis d'autres tables au fil des étapes de
+    préparation, sans code à modifier pour chacune)."""
+    rows = con.execute(
+        "SELECT table_name FROM information_schema.tables "
+        "WHERE table_type = 'BASE TABLE' ORDER BY table_name"
+    ).fetchall()
+    return [r[0] for r in rows]
+
+
 def get_columns(con, table_name: str = None) -> list[str]:
     table_name = table_name or settings.DUCKDB_TABLE_NAME
     rows = con.execute(

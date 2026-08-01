@@ -1,4 +1,5 @@
 {% extends "core/base_backoffice.html" %}
+{% load core_extras %}
 
 {% block title %}Préparation — Décès France{% endblock %}
 {% block page_title %}Préparation des données{% endblock %}
@@ -111,9 +112,16 @@
               <a href="{% url 'preparation:step_edit_config' step.pk %}" class="btn btn-sm btn-outline-secondary" title="Configurer">
                 <i class="fas fa-cog"></i>
               </a>
-              <form method="post" action="{% url 'preparation:step_run' step.pk %}" class="d-inline">
+              <form method="post" action="{% url 'preparation:step_run' step.pk %}" class="form-inline d-inline">
                 {% csrf_token %}
                 <input type="hidden" name="categorie" value="{{ categorie_active }}">
+                {% with run_form=run_forms|dict_get:step.pk %}
+                  {% if run_form %}
+                    {% for field in run_form %}
+                      <span class="mr-1">{{ field }}</span>
+                    {% endfor %}
+                  {% endif %}
+                {% endwith %}
                 <button type="submit" class="btn btn-sm btn-outline-primary js-exec-btn" {% if not db_exists %}disabled{% endif %}>
                   <i class="fas fa-play"></i> Exécuter
                 </button>

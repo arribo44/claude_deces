@@ -22,11 +22,27 @@ def step_list(request):
     if categorie:
         steps = [s for s in steps if STEP_REGISTRY.get(s.step_type) and STEP_REGISTRY[s.step_type].category == categorie]
 
+    # Pour les étapes dont le formulaire de configuration a de vrais champs (ex. l'année à
+    # traiter pour "Table PROD des PRENOMS"), on les affiche en ligne à côté du bouton
+    # "Exécuter" plutôt que d'imposer un aller-retour par "Configurer" : voir step_run, qui
+    # applique ces champs à la volée avant de lancer l'étape.
+    run_forms = {}
+    with duckdb_utils.read_connection() as con:
+        if con is not None:
+            for step in steps:
+                handler = STEP_REGISTRY.get(step.step_type)
+                if handler is None:
+                    continue
+                form = handler.build_form(con, initial=step.config)
+                if form.fields:
+                    run_forms[step.pk] = form
+
     context = {
         "steps": steps,
         "db_exists": duckdb_utils.db_exists(),
         "categories": CATEGORIES,
         "categorie_active": categorie,
+        "run_forms": run_forms,
     }
     return render(request, "preparation/step_list.html", context)
 
@@ -178,6 +194,27 @@ def step_run(request, pk):
     if request.method != "POST":
         return redirect(_step_list_url(categorie))
     step = get_object_or_404(PreparationStep, pk=pk)
+    handler = STEP_REGISTRY.get(step.step_type)
+
+    if handler is not None:
+        with duckdb_utils.read_connection() as con:
+            if con is not None:
+                # Si l'étape a un formulaire de configuration avec de vrais champs (ex.
+                # l'année pour "Table PROD des PRENOMS"), la valeur saisie juste avant de
+                # cliquer "Exécuter" met à jour la configuration stockée, sans passer par
+                # la page "Configurer" séparée.
+                run_form = handler.build_form(con, data=request.POST)
+                if run_form.fields:
+                    if not run_form.is_valid():
+                        messages.error(request, "Paramètres invalides pour cette exécution.")
+                        return redirect(_step_list_url(categorie))
+                    try:
+                        step.config = handler.clean_config(con, run_form)
+                    except Exception as exc:
+                        messages.error(request, str(exc))
+                        return redirect(_step_list_url(categorie))
+                    step.save(update_fields=["config"])
+
     _run_step(step, request.user)
     return redirect(_step_list_url(categorie))
 
