@@ -86,6 +86,7 @@ class PreparationTestCase(TestCase):
             DUCKDB_WRITE_LOCK_PATH=self.dir / ".prep.lock",
             DUCKDB_FINALE_DIR=self.dir / "finale",
             DUCKDB_FINALE_PATH=self.dir / "finale" / "deces.db",
+            PRENOMS_DECISIONS_PATH=self.dir / "decisions.csv",
             DUCKDB_ATTENTE_VERROU_SECONDES=0,
         )
         reglages.enable()

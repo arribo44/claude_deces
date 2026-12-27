@@ -11,6 +11,7 @@ from core import duckdb_utils
 from preparation.steps.analyze_prenoms_typos import SUSPECT_LINES_TABLE, SUSPECTS_TABLE
 
 from .models import PrenomDecision, PrenomDecisionLigne
+from .sauvegarde import oublier
 from .scoring import TYPE_LABELS
 
 PAGE_SIZE = 25
@@ -261,6 +262,7 @@ def validation_decide(request):
                     continue
                 sexe, prenom = parsed
                 if verb == "reset":
+                    oublier(sexe, prenom)
                     PrenomDecision.objects.filter(sexe=sexe, prenom=prenom).delete()
                     done += 1
                     continue

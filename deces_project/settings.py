@@ -211,6 +211,8 @@ COORDONNEES_DOM_PATH = REFERENTIEL_DIR / 'coordonnees_communes_dom.csv'
 # validation (page "Prénoms à valider"), en dessous elle n'est pas proposée.
 PRENOMS_CONFIANCE_AUTO = 75
 PRENOMS_CONFIANCE_MIN = 40
+# Copie des décisions de cette page, suivie par git (voir prenoms/sauvegarde.py).
+PRENOMS_DECISIONS_PATH = REFERENTIEL_DIR / 'prenoms_decisions.csv'
 
 # Base DuckDB dédiée aux données référentielles "lieux" (GeoNames), distincte de la base de
 # préparation des décès : verrou d'écriture propre, pas de contention avec les étapes de
@@ -246,5 +248,6 @@ if MODE_ECHANTILLON:
     DUCKDB_PREP_PATH = ECHANTILLON_DIR / 'prep_deces.db'
     DUCKDB_WRITE_LOCK_PATH = ECHANTILLON_DIR / '.prep_deces.lock'
     DUCKDB_FINALE_DIR = ECHANTILLON_DIR / 'FINALE'
+    PRENOMS_DECISIONS_PATH = ECHANTILLON_DIR / 'prenoms_decisions.csv'
     DUCKDB_FINALE_PATH = DUCKDB_FINALE_DIR / 'deces.db'
     DUCKDB_FINALE_WRITE_LOCK_PATH = DUCKDB_FINALE_DIR / '.deces_finale.lock'

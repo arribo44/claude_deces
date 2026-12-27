@@ -48,3 +48,5 @@ from . import rattacher_commune_actuelle  # noqa: F401
 from . import completer_coordonnees  # noqa: F401
 from . import flag_doublons  # noqa: F401
 from . import fill_fratries  # noqa: F401
+from . import recharger_decisions_prenoms  # noqa: F401
+from . import sauvegarder_decisions_prenoms  # noqa: F401

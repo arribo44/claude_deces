@@ -18,7 +18,8 @@ class ApplyPrenomsCorrectionsStepHandler(BaseStepHandler):
         "1) décision prise pour la ligne précise (Id_HASH) sur la page \"Prénoms à "
         "valider\" ; 2) décision prise pour le prénom ; 3) à défaut, suggestion appliquée "
         "d'office si l'indice de confiance atteint le seuil PRENOMS_CONFIANCE_AUTO. Un "
-        "prénom refusé n'est jamais corrigé. Seul le prénom fautif change, les autres "
+        "prénom refusé n'est jamais corrigé, et une décision s'applique même si l'analyse ne "
+        "signale plus le prénom. Seul le prénom fautif change, les autres "
         "prénoms du champ restent intacts. Rejouer ensuite \"Recalculer les colonnes "
         "dérivées\" et l'analyse des fautes de frappe."
     )
@@ -67,6 +68,25 @@ class ApplyPrenomsCorrectionsStepHandler(BaseStepHandler):
         if line_rows:
             con.executemany("INSERT INTO _dec_ligne VALUES (?, ?, ?, ?, ?)", line_rows)
 
+        # Champs à examiner : ceux de l'analyse, et ceux qu'elle ne signale pas (prénom devenu
+        # plus courant dans un autre fichier) mais pour lesquels une correction a été décidée.
+        con.execute(
+            f"""
+            CREATE OR REPLACE TEMP TABLE _champs AS
+            SELECT sexe, prenoms FROM {SUSPECT_LINES_TABLE}
+            UNION
+            SELECT sexe, prenoms FROM (
+                SELECT sexe, prenoms, TRIM(unnest(string_split(prenoms, ','))) AS p
+                FROM (SELECT DISTINCT "sexe" AS sexe, "prenoms" AS prenoms FROM {table}
+                      WHERE "prenoms" IS NOT NULL AND "prenoms" != '')
+            )
+            WHERE (sexe, p) IN (
+                SELECT (sexe, prenom) FROM _dec_prenom WHERE decision = 'accepte'
+                UNION SELECT (sexe, prenom) FROM _dec_ligne WHERE decision = 'accepte'
+            )
+            """
+        )
+
         # Une ligne par prénom (position conservée) des champs contenant un suspect, avec le
         # prénom retenu ; on ne garde que les champs où au moins un prénom change.
         con.execute(
@@ -75,7 +95,7 @@ class ApplyPrenomsCorrectionsStepHandler(BaseStepHandler):
             WITH cand AS (
                 SELECT d.rowid AS rid, d."Id_HASH" AS h, d."sexe" AS sexe, d."prenoms" AS prenoms
                 FROM {table} d
-                JOIN {SUSPECT_LINES_TABLE} l ON l.sexe = d."sexe" AND l.prenoms = d."prenoms"
+                JOIN _champs l ON l.sexe = d."sexe" AND l.prenoms = d."prenoms"
             ),
             tok AS (
                 SELECT rid, h, sexe, prenoms,
