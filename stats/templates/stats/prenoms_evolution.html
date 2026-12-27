@@ -1,0 +1,115 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize static %}
+{% block title %}Évolution d'un prénom — Décès France{% endblock %}
+{% block page_title %}Évolution d'un prénom{% endblock %}
+
+{% block content %}
+<div class="card"><form method="get" class="card-body pb-2">
+  {% include "stats/_prenoms_champs.html" %}
+  <button class="btn btn-primary btn-sm mb-2"><i class="fas fa-chart-line mr-1"></i>Afficher</button>
+</form></div>
+
+{% for prenom, proches in absents %}
+<div class="callout callout-info">
+  Aucun « {{ prenom }} » avec ces critères.
+  {% if proches %}Prénoms proches : {% for p in proches %}<a href="?prenoms={{ p|urlencode }}">{{ p }}</a>{% if not forloop.last %}, {% endif %}{% endfor %}.{% endif %}
+</div>
+{% endfor %}
+
+{% if series %}
+<div class="card">
+  <div class="card-header"><h3 class="card-title">{% if f.evt == "DB" %}Par {% if f.code %}décennie{% else %}année{% endif %} de naissance{% else %}Par {% if f.code %}décennie{% else %}année{% endif %} de décès{% endif %}, {% if en_part %}pour 1 000 personnes{% else %}nombre de personnes{% endif %} ({{ lieu }})</h3></div>
+  <div class="card-body">
+    {{ chart|json_script:"chart-data" }}
+    <div style="height:320px;"><canvas id="chart" role="img" aria-label="Évolution par année"></canvas></div>
+    <p class="text-muted small mt-2 mb-0">
+      Uniquement des personnes décédées depuis 1970.
+      {% if f.evt == "DB" %}Les générations récentes, encore vivantes pour la plupart, y sont peu nombreuses : leurs chiffres reflètent mal les prénoms réellement donnés.{% endif %}
+      {% if en_part %}La courbe s'interrompt les {% if f.code %}décennies{% else %}années{% endif %} de moins de {{ minimum }} personnes.{% endif %}
+    </p>
+  </div>
+</div>
+
+<div class="card"><div class="card-body p-0 table-responsive">
+  <table class="table table-sm mb-0">
+    <thead><tr><th>Prénom</th><th class="text-right">Personnes</th><th>{% if f.code %}Décennie{% else %}Année{% endif %} la plus forte</th><th class="text-right">Femmes</th><th class="text-right">Hommes</th><th class="text-right">En premier prénom</th><th class="text-right">En prénom suivant</th><th></th></tr></thead>
+    <tbody>{% for s in series %}<tr>
+      <td class="text-nowrap"><span style="display:inline-block;width:10px;height:10px;border-radius:2px;background:{{ s.couleur }}"></span> <strong>{{ s.prenom }}</strong></td>
+      <td class="text-right">{{ s.total|intcomma }}</td>
+      <td class="text-nowrap">{% if s.sommet %}{{ s.sommet.1 }} ({{ s.sommet.0|floatformat:1 }} ‰){% else %}—{% endif %}</td>
+      <td class="text-right">{{ s.profil.femmes|intcomma }}</td><td class="text-right">{{ s.profil.hommes|intcomma }}</td>
+      <td class="text-right">{{ s.profil.premier|intcomma }}</td><td class="text-right">{{ s.profil.suivant|intcomma }}</td>
+      <td><a href="{% url 'deces:recherche' %}?prenom={{ s.prenom|urlencode }}">Voir les personnes</a></td>
+    </tr>{% endfor %}</tbody>
+  </table>
+</div></div>
+
+<div class="row">
+  <div class="col-md-6"><div class="card">
+    <div class="card-header"><h3 class="card-title">Par décennie</h3></div>
+    <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+      <thead><tr><th>Décennie</th>{% for s in series %}<th class="text-right">{{ s.prenom }}</th><th class="text-right text-muted">‰</th>{% endfor %}</tr></thead>
+      <tbody>{% for d, personnes, valeurs in decennies %}<tr><td>{{ d }}</td>{% for n, part in valeurs %}<td class="text-right">{{ n|intcomma }}</td><td class="text-right text-muted">{{ part|floatformat:1 }}</td>{% endfor %}</tr>{% endfor %}</tbody>
+    </table></div>
+  </div></div>
+  {% if departements or communes or pays %}
+  <div class="col-md-6">
+    {% if departements %}<div class="card">
+      <div class="card-header"><h3 class="card-title">Départements où il est le plus fréquent</h3></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0">
+        <thead><tr><th>Département de {% if f.evt == "DB" %}naissance{% else %}décès{% endif %}</th><th class="text-right">Personnes</th><th class="text-right">Pour 1 000</th></tr></thead>
+        <tbody>{% for code, nom, n, part in departements %}<tr><td><a href="?prenoms={{ series.0.prenom|urlencode }}&amp;sexe={{ f.sexe }}&amp;evt={{ f.evt }}&amp;level={{ f.level }}&amp;dept={{ code }}&amp;de={{ f.de }}&amp;a={{ f.a }}">{{ nom }}</a></td><td class="text-right">{{ n|intcomma }}</td><td class="text-right">{{ part|floatformat:1 }}</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>{% endif %}
+    {% if communes %}<div class="card">
+      <div class="card-header"><h3 class="card-title">Communes où il est le plus fréquent{% if f.dept %} ({{ lieu }}){% endif %}</h3></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0">
+        <thead><tr><th>Commune de {% if f.evt == "DB" %}naissance{% else %}décès{% endif %}</th><th class="text-right">Personnes</th><th class="text-right">Pour 1 000</th></tr></thead>
+        <tbody>{% for code, nom, n, part in communes %}<tr><td><a href="?prenoms={{ series.0.prenom|urlencode }}&amp;sexe={{ f.sexe }}&amp;evt={{ f.evt }}&amp;level={{ f.level }}&amp;commune={{ nom|urlencode }}&amp;de={{ f.de }}&amp;a={{ f.a }}">{{ nom }}</a></td><td class="text-right">{{ n|intcomma }}</td><td class="text-right">{{ part|floatformat:1 }}</td></tr>{% endfor %}</tbody>
+      </table><p class="text-muted small px-3 py-2 mb-0">Communes comptant au moins 20 personnes de ce prénom.</p></div>
+    </div>{% endif %}
+    {% if pays %}<div class="card">
+      <div class="card-header"><h3 class="card-title">Pays étrangers de naissance où il est le plus fréquent</h3></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0">
+        <tbody>{% for nom, n, part in pays %}<tr><td>{{ nom }}</td><td class="text-right">{{ n|intcomma }}</td><td class="text-right">{{ part|floatformat:1 }} ‰</td></tr>{% endfor %}</tbody>
+      </table></div>
+    </div>{% endif %}
+  </div>
+  {% endif %}
+</div>
+{% elif not form.is_bound %}
+<p class="text-muted">
+  Source : table PRENOMS, tirée des personnes décédées depuis 1970. Exemples :
+  <a href="?prenoms=Germaine,Monique">Germaine et Monique</a>, <a href="?prenoms=Marcel">Marcel</a>,
+  <a href="?prenoms=Camille">Camille</a>. Voir aussi le <a href="{% url 'stats:prenoms_palmares' %}">palmarès</a>.
+</p>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% if avec_lieux %}{% include "deces/_liste_communes.html" %}{% endif %}
+{% if series %}
+<script src="{% static 'vendor/plugins/chart.js/chart.min.js' %}"></script>
+<script>
+  (function () {
+    const d = JSON.parse(document.getElementById('chart-data').textContent);
+    const un = d.labels.length === 1;
+    new Chart(document.getElementById('chart').getContext('2d'), {
+      type: 'line',
+      data: { labels: d.labels, datasets: d.series.map(function (s) {
+        return { label: s.prenom, data: s.data, borderColor: s.couleur, backgroundColor: s.couleur, borderWidth: 2, pointRadius: un ? 4 : 0, pointHoverRadius: 4 };
+      }) },
+      options: {
+        maintainAspectRatio: false, animation: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: {
+          x: { grid: { display: false }, ticks: { maxTicksLimit: 14, maxRotation: 0 } },
+          y: { beginAtZero: true, title: { display: true, text: d.unite }, grid: { color: '#eceff1' } }
+        },
+        plugins: { legend: { display: d.series.length > 1 } }
+      }
+    });
+  })();
+</script>
+{% endif %}
+{% endblock %}

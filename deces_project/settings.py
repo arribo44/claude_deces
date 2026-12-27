@@ -10,6 +10,7 @@ For the full list of settings and their values, see
 https://docs.djangoproject.com/en/5.1/ref/settings/
 """
 
+import os
 from pathlib import Path
 
 # Build paths inside the project like this: BASE_DIR / 'subdir'.
@@ -44,7 +45,9 @@ INSTALLED_APPS = [
     'databrowse',
     'donnees_prod',
     'diagnostics',
+    'prenoms',
     'stats',
+    'deces',
     'export',
     'logs',
     'referentiel',
@@ -58,6 +61,7 @@ MIDDLEWARE = [
     'django.contrib.auth.middleware.AuthenticationMiddleware',
     'django.contrib.messages.middleware.MessageMiddleware',
     'django.middleware.clickjacking.XFrameOptionsMiddleware',
+    'core.middleware.BaseOccupeeMiddleware',
 ]
 
 ROOT_URLCONF = 'deces_project.urls'
@@ -73,6 +77,7 @@ TEMPLATES = [
                 'django.template.context_processors.request',
                 'django.contrib.auth.context_processors.auth',
                 'django.contrib.messages.context_processors.messages',
+                'core.context_processors.mode_echantillon',
             ],
         },
     },
@@ -156,6 +161,18 @@ DUCKDB_FINALE_DIR = DATA_DIR / 'DUCKDB' / '1_FINALE'
 DUCKDB_FINALE_PATH = DUCKDB_FINALE_DIR / 'deces.db'
 DUCKDB_FINALE_WRITE_LOCK_PATH = DUCKDB_FINALE_DIR / '.deces_finale.lock'
 PRENOMS_TABLE_NAME = 'PRENOMS'
+# Copie de la table "deces" nettoyée dans la base finale (étape copy_deces_to_prod).
+PROD_DECES_TABLE_NAME = 'DECES'
+# Jumeaux et fratries probables (étape fill_fratries). Les groupes dont l'indice de confiance (en
+# %) est inférieur au minimum ne sont pas enregistrés.
+FRATRIES_TABLE_NAME = 'FRATRIES'
+FRATRIES_CONFIANCE_MIN = 50
+
+# Passage pré-PROD -> PROD : nombre de lignes en anomalie toléré par diagnostic critique
+# (voir preparation/qualite.py). Au-delà, les étapes qui écrivent en PROD échouent.
+QUALITE_TOLERANCE_LIGNES = 10
+# Attente maximale d'une étape quand une page consultée occupe la base.
+DUCKDB_ATTENTE_VERROU_SECONDES = 60
 
 EXPORT_CSV_DIR = DATA_DIR / 'EXPORT' / 'CSV'
 EXPORT_PARQUET_DIR = DATA_DIR / 'EXPORT' / 'PARQUET'
@@ -176,6 +193,24 @@ COUNTRY_CODE_TABLE_PATH = REFERENTIEL_DIR / 'pays.csv'
 # "commune_naissance" par rapport au code "code_insee_naissance" (voir diagnostics/checks.py
 # et preparation/steps/fix_commune_naissance.py).
 COMMUNES_GEONAMES_TABLE_PATH = REFERENTIEL_DIR / 'france_communes_2025_geonames.csv'
+# COG INSEE 2025 complet, extrait de cog_ensemble_2025_csv.zip : historique des communes
+# depuis 1943 (codes disparus/fusionnés, avec DATE_DEBUT/DATE_FIN) et communes des
+# collectivités d'outre-mer (975, 977, 978, 986, 987, 988), absentes du référentiel 2025
+# métropole/DOM ci-dessus (voir preparation/steps/fill_commune_from_cog_history.py).
+COG_DIR = REFERENTIEL_DIR / 'cog_2025'
+COG_COMMUNES_HISTORY_PATH = COG_DIR / 'v_commune_depuis_1943.csv'
+COG_COMMUNES_COMER_PATH = COG_DIR / 'v_commune_comer_2025.csv'
+# Fusions, scissions et changements de code depuis 1943 (voir preparation/steps/_communes_common.py).
+COG_MOUVEMENTS_PATH = COG_DIR / 'v_mvt_commune_2025.csv'
+GEONAMES_FRANCE_PATH = REFERENTIEL_DIR / 'france_geonames.csv'
+COORDONNEES_DOM_PATH = REFERENTIEL_DIR / 'coordonnees_communes_dom.csv'
+
+# Validation des fautes de frappe dans les prénoms (voir prenoms/scoring.py) : au-dessus de
+# PRENOMS_CONFIANCE_AUTO la suggestion est appliquée d'office par l'étape "Appliquer les
+# corrections de prénoms", entre PRENOMS_CONFIANCE_MIN et ce seuil elle est soumise à
+# validation (page "Prénoms à valider"), en dessous elle n'est pas proposée.
+PRENOMS_CONFIANCE_AUTO = 75
+PRENOMS_CONFIANCE_MIN = 40
 
 # Base DuckDB dédiée aux données référentielles "lieux" (GeoNames), distincte de la base de
 # préparation des décès : verrou d'écriture propre, pas de contention avec les étapes de
@@ -194,3 +229,22 @@ MESSAGE_TAGS = {
 LOGIN_URL = 'login'
 LOGIN_REDIRECT_URL = 'imports:import_home'
 LOGOUT_REDIRECT_URL = 'login'
+
+# La page « Prénoms à valider » (vue groupée) envoie plusieurs champs par variante
+# (jusqu'à 100 groupes de dizaines de variantes) : la limite Django de 1000 champs
+# provoquait une erreur 400 TooManyFieldsSent.
+DATA_UPLOAD_MAX_NUMBER_FIELDS = 50000
+
+# Mode échantillon (variable d'environnement DECES_ECHANTILLON=1) : toute l'application travaille
+# sur une petite base séparée, créée par "manage.py creer_echantillon". Doit rester à la fin du
+# fichier, pour remplacer les chemins définis plus haut.
+MODE_ECHANTILLON = os.environ.get('DECES_ECHANTILLON') == '1'
+ECHANTILLON_DIR = DATA_DIR / 'DUCKDB' / 'ECHANTILLON'
+if MODE_ECHANTILLON:
+    DATABASES['default']['NAME'] = ECHANTILLON_DIR / 'db.sqlite3'
+    DUCKDB_NETTOYAGE_DIR = ECHANTILLON_DIR
+    DUCKDB_PREP_PATH = ECHANTILLON_DIR / 'prep_deces.db'
+    DUCKDB_WRITE_LOCK_PATH = ECHANTILLON_DIR / '.prep_deces.lock'
+    DUCKDB_FINALE_DIR = ECHANTILLON_DIR / 'FINALE'
+    DUCKDB_FINALE_PATH = DUCKDB_FINALE_DIR / 'deces.db'
+    DUCKDB_FINALE_WRITE_LOCK_PATH = DUCKDB_FINALE_DIR / '.deces_finale.lock'

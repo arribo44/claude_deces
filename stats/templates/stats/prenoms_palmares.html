@@ -1,0 +1,47 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize %}
+{% block title %}Palmarès des prénoms — Décès France{% endblock %}
+{% block page_title %}Palmarès des prénoms{% endblock %}
+
+{% block content %}
+<div class="card"><form method="get" class="card-body pb-2">
+  {% include "stats/_prenoms_champs.html" %}
+  <button class="btn btn-primary btn-sm mb-2">Afficher</button>
+  {% if listes %}<div class="small mb-2">Décennies :
+    {% for d, fin in decennies %}<a href="?evt={{ f.evt }}&amp;level={{ f.level }}&amp;dept={{ f.dept }}&amp;commune={{ f.commune|default:""|urlencode }}&amp;de={{ d }}&amp;a={{ fin }}">{{ d }}</a>{% if not forloop.last %} · {% endif %}{% endfor %}
+  </div>{% endif %}
+</form></div>
+{% if avec_lieux %}{% include "deces/_liste_communes.html" %}{% endif %}
+
+{% if listes %}
+<h4 class="mb-3">{% if f.evt == "DB" %}Nés{% else %}Décédés{% endif %} {% if f.de == f.a %}en {{ f.de }}{% else %}de {{ f.de }} à {{ f.a }}{% endif %}, {{ lieu }}</h4>
+<div class="row">
+  {% for l in listes %}
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header"><h3 class="card-title">{{ l.titre }} : les plus fréquents</h3></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0"><tbody>
+        {% for prenom, n, largeur in l.lignes %}<tr>
+          <td class="text-muted text-right" style="width:2.5rem">{{ forloop.counter }}</td>
+          <td style="width:40%"><a href="{% url 'stats:prenoms_evolution' %}?prenoms={{ prenom|urlencode }}&amp;sexe={{ l.sexe }}&amp;evt={{ f.evt }}&amp;level={{ f.level }}&amp;dept={{ f.dept }}&amp;commune={{ f.commune|default:""|urlencode }}">{{ prenom }}</a></td>
+          <td class="align-middle" style="width:35%"><div style="height:10px;border-radius:0 4px 4px 0;background:#257de0;width:{{ largeur }}%"></div></td>
+          <td class="text-right">{{ n|intcomma }}</td>
+        </tr>{% empty %}<tr><td class="text-muted">Aucune personne avec ces critères.</td></tr>{% endfor %}
+      </tbody></table></div>
+    </div>
+    {% if l.typiques %}<div class="card">
+      <div class="card-header"><h3 class="card-title">{{ l.titre }} : les plus typiques ({{ lieu }})</h3></div>
+      <div class="card-body p-0"><table class="table table-sm mb-0"><tbody>
+        {% for prenom, n, fois in l.typiques %}<tr>
+          <td><a href="{% url 'stats:prenoms_evolution' %}?prenoms={{ prenom|urlencode }}&amp;sexe={{ l.sexe }}&amp;evt={{ f.evt }}&amp;level={{ f.level }}">{{ prenom }}</a></td>
+          <td class="text-right">{{ n|intcomma }}</td>
+          <td class="text-right">{% include "stats/_fois.html" %}</td>
+        </tr>{% endfor %}
+      </tbody></table></div>
+    </div>{% endif %}
+  </div>
+  {% endfor %}
+</div>
+<p class="text-muted small">Uniquement des personnes décédées depuis 1970. Communes et départements actuels, quel que soit leur découpage à l'époque. Une naissance est comptée là où elle a eu lieu, souvent la commune de la maternité.</p>
+{% endif %}
+{% endblock %}

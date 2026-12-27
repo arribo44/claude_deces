@@ -3,7 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
-from ._common import DAYS_IN_MONTH_SQL
+from ._common import DAYS_IN_MONTH_SQL, require_id_hash, stable_random_sql
 
 
 @register_step
@@ -53,6 +53,7 @@ class MortalityBasedDeathDateStepHandler(BaseStepHandler):
                 '"date_deces0" = "0000").'
             )
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, ["date_deces0", "date_deces"]):
@@ -114,12 +115,13 @@ class MortalityBasedDeathDateStepHandler(BaseStepHandler):
             -- totale (déjà restreinte aux âges éligibles) de sa génération.
             with_threshold AS (
                 SELECT e.rid, e.byear, e.max_yr_allowed, e.max_mo_allowed, e.max_da_allowed,
-                       ct.total, random() * ct.total AS threshold
+                       ct.total, {stable_random_sql(self.slug + ':age', 't."Id_HASH"')} * ct.total AS threshold
                 FROM (
                     SELECT DISTINCT rid, byear, max_yr_allowed, max_mo_allowed, max_da_allowed
                     FROM eligible
                 ) e
                 JOIN cohort_totals ct ON ct.rid = e.rid
+                JOIN {table} t ON t.rowid = e.rid
             ),
             -- Fonction de répartition cumulée de l'âge au décès pour la génération, comparée
             -- au tirage : le plus petit âge dont la probabilité cumulée dépasse le seuil est
@@ -145,7 +147,7 @@ class MortalityBasedDeathDateStepHandler(BaseStepHandler):
             -- plus bas, car la date de naissance elle-même doit être connue.
             with_birth AS (
                 SELECT p.rid, p.byear, p.age, p.max_yr_allowed, p.max_mo_allowed, p.max_da_allowed,
-                       t."date_naissance" AS birth_date,
+                       t."date_naissance" AS birth_date, t."Id_HASH" AS h,
                        p.byear + p.age AS yr
                 FROM picked p
                 JOIN {table} t ON t.rowid = p.rid
@@ -153,22 +155,22 @@ class MortalityBasedDeathDateStepHandler(BaseStepHandler):
             -- Le mois n'est plafonné que pour l'année limite elle-même ; les autres années
             -- restent libres sur les 12 mois. Non pertinent pour l'âge 0 (traité à part).
             with_month AS (
-                SELECT rid, birth_date, age, yr, max_yr_allowed, max_mo_allowed, max_da_allowed,
+                SELECT rid, h, birth_date, age, yr, max_yr_allowed, max_mo_allowed, max_da_allowed,
                     CASE
                         WHEN age = 0 THEN NULL
-                        WHEN yr = max_yr_allowed THEN CAST(floor(random() * max_mo_allowed) + 1 AS INTEGER)
-                        ELSE CAST(floor(random() * 12) + 1 AS INTEGER)
+                        WHEN yr = max_yr_allowed THEN CAST(floor({stable_random_sql(self.slug + ':mois', 'h')} * max_mo_allowed) + 1 AS INTEGER)
+                        ELSE CAST(floor({stable_random_sql(self.slug + ':mois', 'h')} * 12) + 1 AS INTEGER)
                     END AS mo
                 FROM with_birth
             ),
             -- Même logique pour le jour, plafonné uniquement si l'on est sur le mois limite
             -- de l'année limite.
             with_day AS (
-                SELECT rid, birth_date, age, yr, mo, max_yr_allowed, max_mo_allowed, max_da_allowed,
+                SELECT rid, h, birth_date, age, yr, mo, max_yr_allowed, max_mo_allowed, max_da_allowed,
                     CASE
                         WHEN age = 0 THEN NULL
-                        WHEN yr = max_yr_allowed AND mo = max_mo_allowed THEN CAST(floor(random() * max_da_allowed) + 1 AS INTEGER)
-                        ELSE CAST(floor(random() * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER)
+                        WHEN yr = max_yr_allowed AND mo = max_mo_allowed THEN CAST(floor({stable_random_sql(self.slug + ':jour', 'h')} * max_da_allowed) + 1 AS INTEGER)
+                        ELSE CAST(floor({stable_random_sql(self.slug + ':jour', 'h')} * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER)
                     END AS da
                 FROM with_month
             ),
@@ -180,7 +182,7 @@ class MortalityBasedDeathDateStepHandler(BaseStepHandler):
                 SELECT rid,
                     CASE
                         WHEN age = 0 THEN LEAST(
-                            birth_date + (CAST(floor(random() * 364) + 1 AS INTEGER)) * INTERVAL 1 DAY,
+                            birth_date + (CAST(floor({stable_random_sql(self.slug + ':jour', 'h')} * 364) + 1 AS INTEGER)) * INTERVAL 1 DAY,
                             make_date(max_yr_allowed, max_mo_allowed, max_da_allowed)
                         )
                         ELSE make_date(yr, mo, da)

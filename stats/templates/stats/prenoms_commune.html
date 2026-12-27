@@ -1,0 +1,48 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize %}
+{% block title %}Prénoms par commune — Décès France{% endblock %}
+{% block page_title %}Prénoms par commune{% endblock %}
+
+{% block content %}
+<div class="card"><form method="get" class="card-body pb-2">
+  {% include "stats/_prenoms_champs.html" %}
+  {% if avec_lieux %}<button class="btn btn-primary btn-sm mb-2">Afficher</button>{% endif %}
+</form></div>
+
+{% if f %}
+<h4 class="mb-3">{{ f.lieu }}, {% if f.evt == "DB" %}naissances{% else %}décès{% endif %} de {{ f.de }} à {{ f.a }}</h4>
+<p>
+  <a href="{% url 'stats:prenoms_palmares' %}?evt={{ f.evt }}&amp;level={{ f.level }}&amp;commune={{ f.commune|urlencode }}&amp;de={{ f.de }}&amp;a={{ f.a }}">Palmarès complet</a> ·
+  <a href="{% url 'deces:commune' f.code %}">Statistiques des décès de la commune</a>
+</p>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Les plus fréquents, décennie par décennie</h3></div>
+  <div class="card-body p-0 table-responsive"><table class="table table-sm mb-0">
+    <thead><tr><th>Décennie</th><th class="text-right">Personnes</th><th>Femmes</th><th>Hommes</th></tr></thead>
+    <tbody>{% for d, de, a, n, femmes, hommes in lignes %}<tr>
+      <td><a href="{% url 'stats:prenoms_palmares' %}?evt={{ f.evt }}&amp;level={{ f.level }}&amp;commune={{ f.commune|urlencode }}&amp;de={{ de }}&amp;a={{ a }}">{{ d }}</a></td>
+      <td class="text-right">{{ n|intcomma }}</td>
+      <td>{% for p, k in femmes %}<a href="{% url 'stats:prenoms_evolution' %}?prenoms={{ p|urlencode }}&amp;sexe=F&amp;evt={{ f.evt }}&amp;level={{ f.level }}&amp;commune={{ f.commune|urlencode }}">{{ p }}</a> <span class="text-muted">({{ k|intcomma }})</span>{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+      <td>{% for p, k in hommes %}<a href="{% url 'stats:prenoms_evolution' %}?prenoms={{ p|urlencode }}&amp;sexe=M&amp;evt={{ f.evt }}&amp;level={{ f.level }}&amp;commune={{ f.commune|urlencode }}">{{ p }}</a> <span class="text-muted">({{ k|intcomma }})</span>{% if not forloop.last %}, {% endif %}{% empty %}—{% endfor %}</td>
+    </tr>{% empty %}<tr><td colspan="4" class="text-muted">Aucune personne avec ces critères.</td></tr>{% endfor %}</tbody>
+  </table></div>
+</div>
+<div class="row">{% for titre, sexe, prenoms in typiques %}{% if prenoms %}
+  <div class="col-md-6"><div class="card">
+    <div class="card-header"><h3 class="card-title">{{ titre }} : les plus typiques de la commune</h3></div>
+    <div class="card-body p-0"><table class="table table-sm mb-0"><tbody>
+      {% for p, n, fois in prenoms %}<tr>
+        <td><a href="{% url 'stats:prenoms_evolution' %}?prenoms={{ p|urlencode }}&amp;sexe={{ sexe }}&amp;evt={{ f.evt }}&amp;level={{ f.level }}">{{ p }}</a></td>
+        <td class="text-right">{{ n|intcomma }}</td>
+        <td class="text-right">{% include "stats/_fois.html" %}</td>
+      </tr>{% endfor %}
+    </tbody></table></div>
+  </div></div>
+{% endif %}{% endfor %}</div>
+<p class="text-muted small">Uniquement des personnes décédées depuis 1970. Limites actuelles de la commune. Une naissance est comptée là où elle a eu lieu, souvent la commune de la maternité.</p>
+{% elif avec_lieux and not form.is_bound %}
+<p class="text-muted">Exemples : <a href="?commune=Brest+(29)">Brest</a>, <a href="?commune=Ajaccio+(2A)">Ajaccio</a>, <a href="?commune=Strasbourg+(67)">Strasbourg</a>.</p>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}{% if avec_lieux %}{% include "deces/_liste_communes.html" %}{% endif %}{% endblock %}

@@ -3,7 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
-from ._common import DAYS_IN_MONTH_SQL, VALID_MONTHS_FOR_DAY_SQL
+from ._common import DAYS_IN_MONTH_SQL, VALID_MONTHS_FOR_DAY_SQL, require_id_hash, stable_random_sql
 
 
 class FixOutOfRangeDateStepHandler(BaseStepHandler):
@@ -52,13 +52,14 @@ class FixOutOfRangeDateStepHandler(BaseStepHandler):
         if not count:
             return f'Aucun mois > 12 ou jour > 31 trouvé dans "{column}".'
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, [column, datetime_column]):
             con.execute(
                 f"""
                 WITH to_fix AS (
-                    SELECT rowid AS rid,
+                    SELECT rowid AS rid, "Id_HASH" AS h,
                            CAST(substr("{column}", 1, 4) AS INTEGER) AS yr,
                            CAST(substr("{column}", 5, 2) AS INTEGER) AS mo_raw,
                            CAST(substr("{column}", 7, 2) AS INTEGER) AS da_raw
@@ -68,7 +69,7 @@ class FixOutOfRangeDateStepHandler(BaseStepHandler):
                 -- Résolution déterministe des valeurs hors plage : mois capé à 12, jour aux
                 -- chiffres inversés (repli sur 28 si le résultat reste invalide).
                 step1 AS (
-                    SELECT rid, yr,
+                    SELECT rid, h, yr,
                         CASE WHEN mo_raw > 12 THEN 12 ELSE mo_raw END AS mo,
                         CASE
                             WHEN da_raw > 31 THEN
@@ -83,13 +84,13 @@ class FixOutOfRangeDateStepHandler(BaseStepHandler):
                 ),
                 -- Si le mois est resté "0" (inconnu), tirer un mois compatible avec le jour.
                 step1_months AS (
-                    SELECT rid, yr, mo, da, ({VALID_MONTHS_FOR_DAY_SQL}) AS valid_months
+                    SELECT rid, h, yr, mo, da, ({VALID_MONTHS_FOR_DAY_SQL}) AS valid_months
                     FROM step1
                 ),
                 step2 AS (
-                    SELECT rid, yr, da,
+                    SELECT rid, h, yr, da,
                         CASE WHEN mo = 0
-                            THEN valid_months[CAST(floor(random() * len(valid_months)) + 1 AS INTEGER)]
+                            THEN valid_months[CAST(floor({stable_random_sql(self.slug + ':mois', 'h')} * len(valid_months)) + 1 AS INTEGER)]
                             ELSE mo
                         END AS mo
                     FROM step1_months
@@ -98,7 +99,7 @@ class FixOutOfRangeDateStepHandler(BaseStepHandler):
                 step3 AS (
                     SELECT rid, yr, mo,
                         CASE WHEN da = 0 THEN
-                            CAST(floor(random() * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER)
+                            CAST(floor({stable_random_sql(self.slug + ':jour', 'h')} * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER)
                         ELSE da END AS da
                     FROM step2
                 ),

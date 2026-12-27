@@ -1,0 +1,66 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize deces_extras %}
+{% block title %}Recherche — Décès France{% endblock %}
+{% block page_title %}Rechercher une personne décédée{% endblock %}
+{% block extra_css %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<div class="card">
+  <form method="get" class="card-body pb-2">
+    {% for error in form.non_field_errors %}<div class="text-danger mb-2">{{ error }}</div>{% endfor %}
+    <div class="form-row">
+      {% for field in form %}
+        <div class="form-group {% if field.name == 'nom' or field.name == 'prenom' or field.name == 'commune' %}col-md-4{% elif field.name == 'lieu' %}col-md-3 col-6{% elif field.name == 'sexe' %}col-md-1 col-6{% else %}col-md-2 col-6{% endif %}">
+          <label for="{{ field.id_for_label }}" class="small mb-1">{{ field.label }}</label>
+          {{ field }}
+          {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+        </div>
+      {% endfor %}
+    </div>
+    <button type="submit" class="btn btn-primary btn-sm"><i class="fas fa-search mr-1"></i>Rechercher</button>
+    <a href="{% url 'deces:recherche' %}" class="btn btn-link btn-sm">Effacer</a>
+  </form>
+</div>
+
+{% if resultats %}
+  <p>
+    <strong>{{ pagination.total|intcomma }}</strong> personne{{ pagination.total|pluralize }}
+    {% if nom_exact and pagination.total %}· <a href="{% url 'deces:nom' %}?nom={{ nom_exact|urlencode }}">Statistiques du nom {{ nom_exact }}</a>{% endif %}
+    {% for code, label in communes_trouvees %}· <a href="{% url 'deces:commune' code %}">Statistiques de {{ label }}</a> {% endfor %}
+  </p>
+  {% if personnes %}
+  <div class="card">
+    <div class="card-body p-0 table-responsive">
+      <table class="table table-sm table-hover mb-0">
+        <thead><tr><th>Nom</th><th>Prénoms</th><th>Naissance</th><th>Lieu de naissance</th><th>Décès</th><th>Lieu de décès</th><th class="text-right">Âge</th></tr></thead>
+        <tbody>
+          {% for p in personnes %}
+          <tr>
+            <td><a href="{% url 'deces:personne' p.id %}">{{ p.nom|default:"(sans nom)" }}</a></td>
+            <td>{{ p.prenoms }}</td>
+            <td class="text-nowrap">{{ p.date_naissance|date_selon:p.db_precision }}</td>
+            <td>{% include "deces/_lieu.html" with code_actuel=p.db_code_actuel commune=p.commune_naissance dept=p.db_dept_actuel pays=p.pays_naissance only %}</td>
+            <td class="text-nowrap">{{ p.date_deces|date_selon:p.dd_precision }}</td>
+            <td>{% include "deces/_lieu.html" with code_actuel=p.dd_code_actuel commune=p.commune_deces dept=p.dd_dept_actuel pays=p.dd_pays only %}</td>
+            <td class="text-right">{{ p.age }}</td>
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </div>
+  {% include "deces/_pagination.html" %}
+  {% else %}
+    <div class="callout callout-info">Aucun résultat. Essayez sans prénom, ou avec le début du nom suivi d'une étoile (DUP*).</div>
+  {% endif %}
+{% elif not soumis %}
+  <p class="text-muted">
+    Source : fichier des personnes décédées de l'INSEE, décès enregistrés depuis 1970. Le nom est le nom de
+    naissance. Voir aussi les <a href="{% url 'deces:jumeaux' %}">jumeaux, triplés et plus</a>.
+  </p>
+{% endif %}
+{% endblock %}
+
+{% block extra_js %}
+{% include "deces/_liste_communes.html" %}
+{% endblock %}

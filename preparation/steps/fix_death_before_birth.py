@@ -1,6 +1,6 @@
 from django import forms
 
-from core.duckdb_utils import audit_step, ensure_updated_column
+from core.duckdb_utils import audit_step, ensure_updated_column, get_columns
 
 from ..registry import BaseStepHandler, register_step
 
@@ -39,6 +39,11 @@ class FixDeathBeforeBirthStepHandler(BaseStepHandler):
             return "Aucun enregistrement avec une date de décès antérieure à la naissance."
 
         ensure_updated_column(con, table)
+        # La précision suit sa date (voir flag_dates_estimees.py).
+        swap_precision = ""
+        if {"db_precision", "dd_precision"} <= set(get_columns(con, table)):
+            swap_precision = '"db_precision" = "dd_precision", "dd_precision" = "db_precision",'
+            columns += ["db_precision", "dd_precision"]
 
         with audit_step(con, table, condition, params, self.label, run_id, columns):
             con.execute(
@@ -48,6 +53,7 @@ class FixDeathBeforeBirthStepHandler(BaseStepHandler):
                     "date_deces0" = "date_naissance0",
                     "date_naissance" = "date_deces",
                     "date_deces" = "date_naissance",
+                    {swap_precision}
                     "Updated" = TRUE
                 WHERE {condition}
                 """

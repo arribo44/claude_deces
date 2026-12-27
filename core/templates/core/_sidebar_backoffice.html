@@ -30,6 +30,12 @@
   </a>
 </li>
 <li class="nav-item">
+  <a href="{% url 'prenoms:validation_list' %}" class="nav-link {% nav_active 'prenoms' %}">
+    <i class="nav-icon fas fa-spell-check"></i>
+    <p>Prénoms à valider</p>
+  </a>
+</li>
+<li class="nav-item">
   <a href="{% url 'export:export_home' %}" class="nav-link {% nav_active 'export' %}">
     <i class="nav-icon fas fa-file-export"></i>
     <p>Export</p>

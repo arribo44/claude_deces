@@ -1,18 +1,14 @@
-import time
-import uuid
-
 from django.contrib import messages
 from django.contrib.auth.decorators import login_required
 from django.shortcuts import get_object_or_404, redirect, render
 from django.urls import reverse
-from django.utils import timezone
 
 from core import duckdb_utils
-from logs.services import log_action
 
 from .forms import StepMetaForm
-from .models import PreparationStep, PreparationStepRun
+from .models import PreparationBatch, PreparationStep
 from .registry import CATEGORIES, STEP_REGISTRY, get_handler, registry_choices
+from .runner import LotDejaEnCours, active_batch, run_step, start_batch
 
 
 @login_required(login_url="login")
@@ -27,6 +23,19 @@ def step_list(request):
     # "Exécuter" plutôt que d'imposer un aller-retour par "Configurer" : voir step_run, qui
     # applique ces champs à la volée avant de lancer l'étape.
     run_forms = {}
+    batch = active_batch()
+    if batch is not None:
+        # Le lot écrit dans la base : ne pas l'ouvrir, afficher seulement l'avancement.
+        context = {
+            "steps": steps,
+            "db_exists": duckdb_utils.db_exists(),
+            "categories": CATEGORIES,
+            "categorie_active": categorie,
+            "run_forms": run_forms,
+            "batch": batch,
+        }
+        return render(request, "preparation/step_list.html", context)
+
     with duckdb_utils.read_connection() as con:
         if con is not None:
             for step in steps:
@@ -43,6 +52,7 @@ def step_list(request):
         "categories": CATEGORIES,
         "categorie_active": categorie,
         "run_forms": run_forms,
+        "last_batch": PreparationBatch.objects.first(),
     }
     return render(request, "preparation/step_list.html", context)
 
@@ -193,6 +203,9 @@ def step_run(request, pk):
     categorie = request.POST.get("categorie", "")
     if request.method != "POST":
         return redirect(_step_list_url(categorie))
+    if active_batch() is not None:
+        messages.error(request, "Un lot est en cours : attendez sa fin pour lancer une étape.")
+        return redirect(_step_list_url(categorie))
     step = get_object_or_404(PreparationStep, pk=pk)
     handler = STEP_REGISTRY.get(step.step_type)
 
@@ -215,7 +228,7 @@ def step_run(request, pk):
                         return redirect(_step_list_url(categorie))
                     step.save(update_fields=["config"])
 
-    _run_step(step, request.user)
+    run_step(step, request.user)
     return redirect(_step_list_url(categorie))
 
 
@@ -224,74 +237,14 @@ def step_run_all(request):
     categorie = request.POST.get("categorie", "")
     if request.method != "POST":
         return redirect(_step_list_url(categorie))
-    pending = [s for s in PreparationStep.objects.all() if s.is_pending]
-    if not pending:
+    if not any(s.is_pending for s in PreparationStep.objects.all()):
         messages.info(request, "Aucune étape en attente.")
         return redirect(_step_list_url(categorie))
 
-    log_action(
-        "batch",
-        f"Lancement du batch de préparation : {len(pending)} étape(s) en attente.",
-        user=request.user,
-    )
-    for step in pending:
-        if not _run_step(step, request.user):
-            break
-    return redirect(_step_list_url(categorie))
-
-
-def _run_step(step: PreparationStep, user) -> bool:
-    """Exécute une étape, enregistre l'historique, retourne True si succès."""
-    handler = STEP_REGISTRY.get(step.step_type)
-    started_at = timezone.now()
-    start = time.monotonic()
-
-    if handler is None:
-        step.last_status = "failed"
-        step.last_error = f"Type d'étape inconnu : {step.step_type}"
-        step.last_run_at = timezone.now()
-        # updated_at exclu volontairement : ne doit pas re-déclencher "en attente".
-        step.save(update_fields=["last_status", "last_error", "last_run_at"])
-        log_action("preparation", f"Étape « {step.name} » en échec : type d'étape inconnu.", user=user)
-        return False
-
-    run_id = str(uuid.uuid4())
     try:
-        with duckdb_utils.write_connection() as con:
-            summary = handler.apply(con, step.config, run_id)
-    except Exception as exc:
-        finished_at = timezone.now()
-        PreparationStepRun.objects.create(
-            step=step,
-            status="failed",
-            started_at=started_at,
-            finished_at=finished_at,
-            duration_seconds=time.monotonic() - start,
-            error_message=str(exc),
-            triggered_by=user,
-        )
-        step.last_status = "failed"
-        step.last_error = str(exc)
-        step.last_run_at = finished_at
-        step.save(update_fields=["last_status", "last_error", "last_run_at"])
-        log_action("preparation", f"Étape « {step.name} » en échec : {exc}", user=user)
-        return False
-
-    finished_at = timezone.now()
-    PreparationStepRun.objects.create(
-        step=step,
-        status="success",
-        started_at=started_at,
-        finished_at=finished_at,
-        duration_seconds=time.monotonic() - start,
-        result_summary=summary,
-        triggered_by=user,
-    )
-    step.last_status = "success"
-    step.last_error = ""
-    step.last_run_at = finished_at
-    # updated_at exclu volontairement : sinon l'étape resterait "en attente" juste après son
-    # propre succès, puisque save() avancerait updated_at au-delà de last_run_at.
-    step.save(update_fields=["last_status", "last_error", "last_run_at"])
-    log_action("preparation", f"Étape « {step.name} » exécutée : {summary}", user=user, run_id=run_id)
-    return True
+        start_batch(request.user)
+    except LotDejaEnCours:
+        messages.error(request, "Un lot est déjà en cours.")
+    else:
+        messages.success(request, "Lot lancé en arrière-plan : vous pouvez fermer cette page.")
+    return redirect(_step_list_url(categorie))

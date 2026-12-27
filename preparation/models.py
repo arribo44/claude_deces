@@ -61,3 +61,35 @@ class PreparationStepRun(models.Model):
 
     def __str__(self):
         return f"{self.step.name} — {self.status}"
+
+
+class PreparationBatch(models.Model):
+    """Une exécution de "Exécuter tout" (voir preparation/runner.py)."""
+
+    STATUS_CHOICES = [
+        ("running", "En cours"),
+        ("success", "Succès"),
+        ("failed", "Échec"),
+    ]
+
+    status = models.CharField(max_length=20, choices=STATUS_CHOICES, default="running")
+    started_at = models.DateTimeField(auto_now_add=True)
+    finished_at = models.DateTimeField(null=True, blank=True)
+    total_steps = models.PositiveIntegerField(default=0)
+    done_steps = models.PositiveIntegerField(default=0)
+    current_step = models.CharField(max_length=255, blank=True)
+    message = models.TextField(blank=True)
+    triggered_by = models.ForeignKey(
+        settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
+    )
+
+    class Meta:
+        ordering = ["-started_at"]
+        constraints = [
+            models.UniqueConstraint(
+                fields=["status"], condition=models.Q(status="running"), name="uniq_lot_en_cours"
+            )
+        ]
+
+    def __str__(self):
+        return f"Lot du {self.started_at:%d/%m/%Y %H:%M} — {self.status}"

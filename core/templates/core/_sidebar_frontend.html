@@ -1,26 +1,58 @@
 {% load core_extras %}
-<li class="nav-item has-treeview {% active_app 'stats' %}">
-  <a href="#" class="nav-link {% nav_active 'stats' %}">
-    <i class="nav-icon fas fa-chart-bar"></i>
+<li class="nav-item">
+  <a href="{% url 'deces:recherche' %}" class="nav-link {% if request.resolver_match.app_name == 'deces' and request.resolver_match.url_name != 'jumeaux' %}active{% endif %}">
+    <i class="nav-icon fas fa-search"></i>
+    <p>Rechercher</p>
+  </a>
+</li>
+<li class="nav-item">
+  <a href="{% url 'deces:jumeaux' %}" class="nav-link {% if request.resolver_match.view_name == 'deces:jumeaux' %}active{% endif %}">
+    <i class="nav-icon fas fa-users"></i>
+    <p>Jumeaux et plus</p>
+  </a>
+</li>
+{% with page=request.resolver_match.view_name %}
+<li class="nav-item has-treeview {% if 'stats:prenoms_' in page %}menu-open{% endif %}">
+  <a href="#" class="nav-link {% if 'stats:prenoms_' in page %}active{% endif %}">
+    <i class="nav-icon fas fa-signature"></i>
     <p>
-      Statistiques
+      Prénoms
       <i class="right fas fa-angle-left"></i>
     </p>
   </a>
   <ul class="nav nav-treeview">
     <li class="nav-item">
-      <a href="{% url 'stats:stats_home' %}" class="nav-link {% if request.resolver_match.url_name == 'stats_home' %}active{% endif %}">
+      <a href="{% url 'stats:prenoms_evolution' %}" class="nav-link {% if request.resolver_match.view_name == 'stats:prenoms_evolution' %}active{% endif %}">
         <i class="far fa-circle nav-icon"></i>
-        <p>Générale</p>
+        <p>Évolution</p>
       </a>
     </li>
     <li class="nav-item">
-      <a href="{% url 'stats:prenoms_dashboard' %}" class="nav-link {% if request.resolver_match.url_name == 'prenoms_dashboard' %}active{% endif %}">
+      <a href="{% url 'stats:prenoms_commune' %}" class="nav-link {% if request.resolver_match.view_name == 'stats:prenoms_commune' %}active{% endif %}">
         <i class="far fa-circle nav-icon"></i>
-        <p>Prénoms</p>
+        <p>Par commune</p>
+      </a>
+    </li>
+    <li class="nav-item">
+      <a href="{% url 'stats:prenoms_palmares' %}" class="nav-link {% if request.resolver_match.view_name == 'stats:prenoms_palmares' %}active{% endif %}">
+        <i class="far fa-circle nav-icon"></i>
+        <p>Palmarès</p>
+      </a>
+    </li>
+    <li class="nav-item">
+      <a href="{% url 'stats:prenoms_dashboard' %}" class="nav-link {% if request.resolver_match.view_name == 'stats:prenoms_dashboard' %}active{% endif %}">
+        <i class="far fa-circle nav-icon"></i>
+        <p>Tableau de bord</p>
       </a>
     </li>
   </ul>
+</li>
+{% endwith %}
+<li class="nav-item">
+  <a href="{% url 'stats:stats_home' %}" class="nav-link {% if request.resolver_match.view_name == 'stats:stats_home' %}active{% endif %}">
+    <i class="nav-icon fas fa-chart-bar"></i>
+    <p>Statistiques</p>
+  </a>
 </li>
 <li class="nav-item">
   <a href="{% url 'login' %}" class="nav-link">

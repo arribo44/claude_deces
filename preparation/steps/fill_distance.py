@@ -1,9 +1,10 @@
 from django import forms
 from django.conf import settings
 
-from core.duckdb_utils import audit_step, ensure_updated_column, get_columns
+from core.duckdb_utils import ensure_updated_column, get_columns, table_exists
 
 from ..registry import BaseStepHandler, register_step
+from ._communes_common import REF_TABLE
 
 REQUIRED_COLUMNS = {"iso_commune", "Distance", "code_insee_naissance", "code_insee_deces"}
 
@@ -18,12 +19,10 @@ HAVERSINE_SQL = """
 """
 
 
-def _has_coords_condition(alias: str, code_column: str) -> str:
+def _has_coords_condition(code_column: str) -> str:
     return f"""
-        EXISTS (
-            SELECT 1 FROM read_csv(?, header=true) {alias}
-            WHERE {alias}.COM = "{code_column}"
-              AND {alias}.latitude IS NOT NULL AND {alias}.longitude IS NOT NULL
+        "{code_column}" IN (
+            SELECT code FROM {REF_TABLE} WHERE latitude IS NOT NULL AND longitude IS NOT NULL
         )
     """
 
@@ -37,8 +36,8 @@ class FillDistanceStepHandler(BaseStepHandler):
         "Pour les décès dont \"iso_commune\" = 0 (naissance et décès dans des communes "
         "françaises différentes) et \"Distance\" encore vide, calcule la distance à vol "
         "d'oiseau en kilomètres (formule de haversine) entre les coordonnées des deux "
-        "communes issues du référentiel INSEE/GeoNames "
-        "(DATA/REFERENTIEL/france_communes_2025_geonames.csv). Nécessite la colonne "
+        "communes issues de la table \"ref_communes\" (étape \"Compléter les coordonnées des "
+        "communes et arrondissements\"). Nécessite la colonne "
         "\"Distance\" déjà créée et \"iso_commune\" déjà valorisée."
     )
 
@@ -61,16 +60,22 @@ class FillDistanceStepHandler(BaseStepHandler):
                 'puis "Valoriser iso_commune / iso_pays / iso_continent".'
             )
 
-        csv_path = str(settings.COMMUNES_GEONAMES_TABLE_PATH)
+        if not table_exists(con, REF_TABLE):
+            raise ValueError(
+                'Table "ref_communes" absente : exécutez d\'abord les étapes qui rattachent les '
+                "communes actuelles et complètent les coordonnées."
+            )
+
+        # Une distance n'a de sens qu'entre deux communes différentes.
+        con.execute(f'UPDATE {table} SET "Distance" = NULL WHERE "iso_commune" = 1 AND "Distance" IS NOT NULL')
 
         condition = (
             '"iso_commune" = 0 AND "Distance" IS NULL '
-            f"AND {_has_coords_condition('b', 'code_insee_naissance')} "
-            f"AND {_has_coords_condition('dd', 'code_insee_deces')}"
+            f"AND {_has_coords_condition('code_insee_naissance')} "
+            f"AND {_has_coords_condition('code_insee_deces')}"
         )
-        params = [csv_path, csv_path]
 
-        count = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {condition}", params).fetchone()[0]
+        count = con.execute(f"SELECT COUNT(*) FROM {table} WHERE {condition}").fetchone()[0]
 
         if not count:
             return (
@@ -80,26 +85,25 @@ class FillDistanceStepHandler(BaseStepHandler):
 
         ensure_updated_column(con, table)
 
-        with audit_step(con, table, condition, params, self.label, run_id, ["Distance"]):
-            con.execute(
-                f"""
-                WITH to_fix AS (
-                    SELECT d.rowid AS rid, {HAVERSINE_SQL} AS dist
-                    FROM {table} d
-                    JOIN read_csv(?, header=true) b ON b.COM = d."code_insee_naissance"
-                    JOIN read_csv(?, header=true) dd ON dd.COM = d."code_insee_deces"
-                    WHERE d."iso_commune" = 0 AND d."Distance" IS NULL
-                      AND b.latitude IS NOT NULL AND b.longitude IS NOT NULL
-                      AND dd.latitude IS NOT NULL AND dd.longitude IS NOT NULL
-                )
-                UPDATE {table}
-                SET "Distance" = to_fix.dist,
-                    "Updated" = TRUE
-                FROM to_fix
-                WHERE {table}.rowid = to_fix.rid
-                """,
-                [csv_path, csv_path],
+        # Colonne(s) entièrement recalculable(s) : pas d'audit ligne à ligne (voir registry.py).
+        con.execute(
+            f"""
+            WITH to_fix AS (
+                SELECT d.rowid AS rid, {HAVERSINE_SQL} AS dist
+                FROM {table} d
+                JOIN {REF_TABLE} b ON b.code = d."code_insee_naissance"
+                JOIN {REF_TABLE} dd ON dd.code = d."code_insee_deces"
+                WHERE d."iso_commune" = 0 AND d."Distance" IS NULL
+                  AND b.latitude IS NOT NULL AND b.longitude IS NOT NULL
+                  AND dd.latitude IS NOT NULL AND dd.longitude IS NOT NULL
             )
+            UPDATE {table}
+            SET "Distance" = to_fix.dist,
+                "Updated" = TRUE
+            FROM to_fix
+            WHERE {table}.rowid = to_fix.rid
+            """
+        )
 
         count_str = f"{count:,}".replace(",", " ")
         return f"{count_str} distance(s) calculée(s) (en km, à vol d'oiseau)."

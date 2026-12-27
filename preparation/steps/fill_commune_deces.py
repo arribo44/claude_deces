@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from core.duckdb_utils import audit_step, ensure_updated_column, get_columns
+from core.duckdb_utils import ensure_updated_column, get_columns
 
 from ..registry import BaseStepHandler, register_step
 
@@ -60,24 +60,24 @@ class FillCommuneDecesStepHandler(BaseStepHandler):
 
         ensure_updated_column(con, table)
 
-        with audit_step(con, table, condition, params, self.label, run_id, ["commune_deces"]):
-            con.execute(
-                f"""
-                WITH to_fix AS (
-                    SELECT d.rowid AS rid, upper(strip_accents(c.LIBELLE)) AS new_name
-                    FROM {table} d
-                    JOIN read_csv(?, header=true) c ON c.COM = d."code_insee_deces"
-                    WHERE d."code_insee_deces" IS NOT NULL AND d."code_insee_deces" != ''
-                      AND upper(strip_accents(c.LIBELLE)) IS DISTINCT FROM d."commune_deces"
-                )
-                UPDATE {table}
-                SET "commune_deces" = to_fix.new_name,
-                    "Updated" = TRUE
-                FROM to_fix
-                WHERE {table}.rowid = to_fix.rid
-                """,
-                [csv_path],
+        # Colonne(s) entièrement recalculable(s) : pas d'audit ligne à ligne (voir registry.py).
+        con.execute(
+            f"""
+            WITH to_fix AS (
+                SELECT d.rowid AS rid, upper(strip_accents(c.LIBELLE)) AS new_name
+                FROM {table} d
+                JOIN read_csv(?, header=true) c ON c.COM = d."code_insee_deces"
+                WHERE d."code_insee_deces" IS NOT NULL AND d."code_insee_deces" != ''
+                  AND upper(strip_accents(c.LIBELLE)) IS DISTINCT FROM d."commune_deces"
             )
+            UPDATE {table}
+            SET "commune_deces" = to_fix.new_name,
+                "Updated" = TRUE
+            FROM to_fix
+            WHERE {table}.rowid = to_fix.rid
+            """,
+            [csv_path],
+        )
 
         return (
             f'{count} commune(s) de décès complétée(s)/mise(s) à jour selon le référentiel '

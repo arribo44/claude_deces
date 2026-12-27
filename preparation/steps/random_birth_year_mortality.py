@@ -3,6 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
+from ._common import require_id_hash, stable_random_sql
 
 
 @register_step
@@ -58,6 +59,7 @@ class MortalityBasedBirthYearStepHandler(BaseStepHandler):
                 'format "0000MMJJ").'
             )
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, ["date_naissance0", "date_naissance"]):
@@ -105,9 +107,10 @@ class MortalityBasedBirthYearStepHandler(BaseStepHandler):
                 GROUP BY rid
             ),
             with_threshold AS (
-                SELECT e.rid, random() * ct.total AS threshold
+                SELECT e.rid, {stable_random_sql(self.slug + ':annee', 't."Id_HASH"')} * ct.total AS threshold
                 FROM (SELECT DISTINCT rid FROM eligible) e
                 JOIN cohort_totals ct ON ct.rid = e.rid
+                JOIN {table} t ON t.rowid = e.rid
             ),
             joined AS (
                 SELECT w.rid, e.byear, e.bmonth, e.bday,

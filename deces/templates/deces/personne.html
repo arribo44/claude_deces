@@ -1,0 +1,70 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize deces_extras %}
+{% block title %}{{ personne.nom }} {{ personne.prenoms }} — Décès France{% endblock %}
+{% block page_title %}{{ personne.nom|default:"(sans nom)" }} <small class="text-muted">{{ personne.prenoms }}</small>{% endblock %}
+{% block extra_css %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+{% if fiches|length > 1 %}
+  <div class="callout callout-info">{{ fiches|length }} enregistrements ont les mêmes nom, prénoms et date de naissance : homonymes, ou même personne publiée avec deux dates de décès.</div>
+{% endif %}
+{% for p in fiches %}
+<div class="card">
+  <div class="card-body">
+    <dl class="row mb-0">
+      <dt class="col-sm-3">Naissance</dt>
+      <dd class="col-sm-9">{{ p.date_naissance|date_selon:p.db_precision }}, {% include "deces/_lieu.html" with code_actuel=p.db_code_actuel commune=p.commune_naissance dept=p.db_dept_actuel pays=p.pays_naissance only %}</dd>
+      <dt class="col-sm-3">Décès</dt>
+      <dd class="col-sm-9">{{ p.date_deces|date_selon:p.dd_precision }}, {% include "deces/_lieu.html" with code_actuel=p.dd_code_actuel commune=p.commune_deces dept=p.dd_dept_actuel pays=p.dd_pays only %}</dd>
+      <dt class="col-sm-3">Âge au décès</dt>
+      <dd class="col-sm-9">{% if p.db_precision == "exacte" and p.dd_precision == "exacte" %}{{ p.age }} an{{ p.age|pluralize }}{% elif p.db_precision == "inconnue" or p.dd_precision == "inconnue" or p.db_precision == "estimee" or p.dd_precision == "estimee" %}inconnu{% else %}environ {{ p.age }} an{{ p.age|pluralize }}{% endif %}</dd>
+      <dt class="col-sm-3">Sexe</dt>
+      <dd class="col-sm-9">{% if p.sexe == "F" %}Femme{% else %}Homme{% endif %}</dd>
+      {% if p.distance %}
+      <dt class="col-sm-3">Distance naissance – décès</dt>
+      <dd class="col-sm-9">{{ p.distance|intcomma }} km à vol d'oiseau</dd>
+      {% endif %}
+    </dl>
+  </div>
+</div>
+{% endfor %}
+{% if doublons %}
+  <p class="text-muted small">Ce décès figure aussi dans le fichier avec un autre lieu :
+    {% for d in doublons %}{{ d.commune_deces|default:"lieu inconnu" }}{% if not forloop.last %}, {% endif %}{% endfor %}.</p>
+{% endif %}
+
+{% for g in groupes %}
+<div class="card">
+  <div class="card-header">
+    <h3 class="card-title">{% if g.type == "jumeaux" %}{{ g.nb|nom_multiple }}{% else %}Frères et sœurs{% endif %}
+      <span class="badge badge-light border ml-1">{{ g.confiance|niveau_confiance }} · {{ g.confiance }} %</span></h3>
+  </div>
+  <div class="card-body p-0 table-responsive">
+    <table class="table table-sm mb-0">
+      <thead><tr><th>Prénoms</th><th>Sexe</th><th>Naissance</th><th>Décès</th><th>Lieu de décès</th><th class="text-right">Âge</th></tr></thead>
+      <tbody>
+        {% for m in g.membres %}
+        <tr>
+          <td>{% if m.id == id_hash %}<strong>{{ m.prenoms }}</strong>{% else %}<a href="{% url 'deces:personne' m.id %}">{{ m.prenoms }}</a>{% endif %}</td>
+          <td>{{ m.sexe }}</td>
+          <td>{{ m.date_naissance|date:"d/m/Y" }}</td>
+          <td>{{ m.date_deces|date_selon:m.dd_precision }}</td>
+          <td>{{ m.commune_deces|default:"—" }}</td>
+          <td class="text-right">{{ m.age }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% empty %}
+<p class="text-muted">Aucun frère, sœur ou jumeau probable trouvé parmi les personnes décédées.</p>
+{% endfor %}
+{% if groupes %}
+<p class="text-muted small">
+  Le fichier n'indique pas les parents. Ces liens sont déduits du nom, du lieu et de la date de naissance : il peut
+  s'agir de cousins ou d'homonymes. Le pourcentage estime la part de vraies familles parmi les cas semblables.
+</p>
+{% endif %}
+<p><a href="{% url 'deces:nom' %}?nom={{ personne.nom|urlencode }}">Statistiques du nom {{ personne.nom }}</a></p>
+{% endblock %}

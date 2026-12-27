@@ -1,7 +1,7 @@
 from django import forms
 from django.conf import settings
 
-from core.duckdb_utils import audit_step, ensure_updated_column, get_columns
+from core.duckdb_utils import ensure_updated_column, get_columns
 
 from ..registry import BaseStepHandler, register_step
 
@@ -11,6 +11,8 @@ REQUIRED_COLUMNS = {
     "iso_continent",
     "code_insee_naissance",
     "code_insee_deces",
+    "db_code_actuel",
+    "dd_code_actuel",
     "pays_naissance",
     "dd_pays",
     "db_continent",
@@ -30,11 +32,14 @@ BIRTH_COUNTRY_SQL = """
     END
 """
 
+# Comparaison sur la commune actuelle : une même ville peut porter plusieurs codes (Clichy : 75024
+# puis 92024), et Paris, Lyon et Marseille ont en plus un code par arrondissement.
 ISO_COMMUNE_SQL = """
     CASE
         WHEN "code_insee_naissance" IS NULL OR TRIM("code_insee_naissance") = ''
           OR "code_insee_deces" IS NULL OR TRIM("code_insee_deces") = '' THEN 2
-        WHEN "code_insee_naissance" = "code_insee_deces" THEN 1
+        WHEN coalesce("db_code_actuel", "code_insee_naissance")
+           = coalesce("dd_code_actuel", "code_insee_deces") THEN 1
         ELSE 0
     END
 """
@@ -68,7 +73,8 @@ class FillIsoColumnsStepHandler(BaseStepHandler):
     category = "administration"
     label = "Valoriser iso_commune / iso_pays / iso_continent"
     description = (
-        "Remplit \"iso_commune\" (naissance et décès dans la même commune), \"iso_pays\" "
+        "Remplit \"iso_commune\" (naissance et décès dans la même commune actuelle, "
+        "tous arrondissements confondus), \"iso_pays\" "
         "(même pays) et \"iso_continent\" (même continent) : 0 = différent, 1 = "
         "identique, 2 = inconnu (code ou libellé manquant). Nécessite les colonnes "
         "cibles déjà créées (étape \"Ajouter les colonnes iso_commune / iso_pays / "
@@ -91,7 +97,7 @@ class FillIsoColumnsStepHandler(BaseStepHandler):
             raise ValueError(
                 f"Colonne(s) manquante(s) : {', '.join(sorted(missing))}. Exécutez d'abord "
                 "les étapes qui les ajoutent (colonnes iso_*/Distance, colonnes "
-                "géographiques)."
+                "géographiques, communes actuelles)."
             )
 
         condition = f"""
@@ -107,20 +113,17 @@ class FillIsoColumnsStepHandler(BaseStepHandler):
 
         ensure_updated_column(con, table)
 
-        with audit_step(
-            con, table, condition, [], self.label, run_id,
-            ["iso_commune", "iso_pays", "iso_continent"],
-        ):
-            con.execute(
-                f"""
-                UPDATE {table}
-                SET iso_commune = ({ISO_COMMUNE_SQL}),
-                    iso_pays = ({ISO_PAYS_SQL}),
-                    iso_continent = ({ISO_CONTINENT_SQL}),
-                    "Updated" = TRUE
-                WHERE {condition}
-                """
-            )
+        # Colonne(s) entièrement recalculable(s) : pas d'audit ligne à ligne (voir registry.py).
+        con.execute(
+            f"""
+            UPDATE {table}
+            SET iso_commune = ({ISO_COMMUNE_SQL}),
+                iso_pays = ({ISO_PAYS_SQL}),
+                iso_continent = ({ISO_CONTINENT_SQL}),
+                "Updated" = TRUE
+            WHERE {condition}
+            """
+        )
 
         count_str = f"{count:,}".replace(",", " ")
         return f"{count_str} enregistrement(s) valorisé(s) pour iso_commune/iso_pays/iso_continent."

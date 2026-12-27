@@ -1,0 +1,33 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize %}
+{% block title %}Nom {{ nom }} — Décès France{% endblock %}
+{% block page_title %}Nom de famille {{ nom }}{% endblock %}
+
+{% block content %}
+<p>
+  <strong>{{ stats.total|intcomma }}</strong> personne{{ stats.total|pluralize }} décédée{{ stats.total|pluralize }}
+  ({{ stats.femmes|intcomma }} femme{{ stats.femmes|pluralize }}, {{ stats.hommes|intcomma }} homme{{ stats.hommes|pluralize }}),
+  âge moyen au décès {{ stats.age|floatformat:0 }} ans.
+  Fratries probables : {{ stats.fratries|intcomma }}.
+  {% if stats.jumeaux %}<a href="{% url 'deces:jumeaux' %}?nom={{ nom|urlencode }}">Naissances multiples : {{ stats.jumeaux|intcomma }}</a>.{% endif %}
+  <a href="{% url 'deces:recherche' %}?nom={{ nom|urlencode }}">Voir la liste</a>
+</p>
+<div class="card">
+  <div class="card-header"><h3 class="card-title">Personnes décédées, par décennie de naissance</h3></div>
+  <div class="card-body">{% include "deces/_barres.html" with chart_titre="Personnes décédées par décennie de naissance" %}</div>
+</div>
+<div class="row">
+  <div class="col-md-6"><div class="card">
+    <div class="card-header"><h3 class="card-title">Communes de naissance les plus fréquentes</h3></div>
+    <div class="card-body p-0"><table class="table table-sm mb-0"><tbody>
+      {% for code, commune, dept, n in stats.communes %}<tr><td><a href="{% url 'deces:commune' code %}">{{ commune }}</a> <span class="text-muted">({{ dept }})</span></td><td class="text-right">{{ n|intcomma }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div></div>
+  <div class="col-md-6"><div class="card">
+    <div class="card-header"><h3 class="card-title">Premiers prénoms les plus fréquents</h3></div>
+    <div class="card-body p-0"><table class="table table-sm mb-0"><tbody>
+      {% for prenom, n in stats.prenoms %}<tr><td>{{ prenom }}</td><td class="text-right">{{ n|intcomma }}</td></tr>{% endfor %}
+    </tbody></table></div>
+  </div></div>
+</div>
+{% endblock %}

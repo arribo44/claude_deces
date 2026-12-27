@@ -92,6 +92,106 @@
   </div>
 </div>
 
+<hr class="my-4">
+<h4 class="mb-3">Analyses avancées</h4>
+
+{% if not decades %}
+  <div class="callout callout-info">
+    Pas encore assez de données pour une analyse par décennie de naissance.
+  </div>
+{% else %}
+<form method="get" class="form-inline mb-3">
+  <input type="hidden" name="annee" value="{{ annee }}">
+  <label class="mr-2">Décennie de naissance :</label>
+  <select name="decade" class="form-control mr-2" onchange="this.form.submit()">
+    {% for d in decades %}
+      <option value="{{ d }}" {% if d == decade %}selected{% endif %}>{{ d }}</option>
+    {% endfor %}
+  </select>
+</form>
+
+<div class="row">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-mars mr-1"></i>Top prénoms masculins — décennie {{ decade }}</h3>
+      </div>
+      <div class="card-body">
+        {% if not top_decade_m %}
+          <p class="text-muted mb-0">Aucune donnée pour cette décennie.</p>
+        {% else %}
+          <canvas id="chart-decade-m" style="min-height:300px;"></canvas>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-venus mr-1"></i>Top prénoms féminins — décennie {{ decade }}</h3>
+      </div>
+      <div class="card-body">
+        {% if not top_decade_f %}
+          <p class="text-muted mb-0">Aucune donnée pour cette décennie.</p>
+        {% else %}
+          <canvas id="chart-decade-f" style="min-height:300px;"></canvas>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endif %}
+
+<div class="card">
+  <div class="card-header d-flex justify-content-between align-items-center">
+    <h3 class="card-title"><i class="fas fa-chart-line mr-1"></i>Indice de diversité des prénoms par année de naissance</h3>
+    <div class="btn-group btn-group-sm" role="group">
+      <button type="button" class="btn btn-outline-secondary active" data-diversity-serie="total">Tout</button>
+      <button type="button" class="btn btn-outline-secondary" data-diversity-serie="hommes">Hommes</button>
+      <button type="button" class="btn btn-outline-secondary" data-diversity-serie="femmes">Femmes</button>
+    </div>
+  </div>
+  <div class="card-body">
+    <p class="text-muted small">
+      Indice de Simpson (0 à 1) : proche de 1, les prénoms de cette année de naissance sont
+      très diversifiés ; proche de 0, ils se concentrent sur peu de choix.
+    </p>
+    {% if chart_diversity_years == "[]" %}
+      <p class="text-muted mb-0">Aucune donnée à afficher.</p>
+    {% else %}
+      <div style="position:relative; height:250px;">
+        <canvas id="chart-diversity"></canvas>
+      </div>
+    {% endif %}
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-8">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title"><i class="fas fa-venus-mars mr-1"></i>Prénoms épicènes (donnés aux deux sexes)</h3>
+      </div>
+      <div class="card-body">
+        {% if not epicenes %}
+          <p class="text-muted mb-0">Aucun prénom épicène significatif détecté.</p>
+        {% else %}
+          <canvas id="chart-epicene" style="min-height:350px;"></canvas>
+        {% endif %}
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="small-box bg-secondary kpi-box">
+      <div class="inner">
+        <h3>{{ prenoms_uniques|intcomma }}</h3>
+        <p>Prénoms donnés une seule fois (toutes années confondues)</p>
+      </div>
+      <div class="icon"><i class="fas fa-fingerprint"></i></div>
+    </div>
+  </div>
+</div>
+
 {% endif %}
 {% endblock %}
 
@@ -126,6 +226,94 @@
       maintainAspectRatio: false,
       scales: { x: { beginAtZero: true } },
       plugins: { legend: { display: false } }
+    }
+  });
+  {% endif %}
+
+  {% if top_decade_m %}
+  new Chart(document.getElementById('chart-decade-m').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: {{ chart_labels_decade_m|safe }},
+      datasets: [{ label: 'Naissances', data: {{ chart_counts_decade_m|safe }}, backgroundColor: '#007bff' }]
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      scales: { x: { beginAtZero: true } },
+      plugins: { legend: { display: false } }
+    }
+  });
+  {% endif %}
+  {% if top_decade_f %}
+  new Chart(document.getElementById('chart-decade-f').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: {{ chart_labels_decade_f|safe }},
+      datasets: [{ label: 'Naissances', data: {{ chart_counts_decade_f|safe }}, backgroundColor: '#e83e8c' }]
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      scales: { x: { beginAtZero: true } },
+      plugins: { legend: { display: false } }
+    }
+  });
+  {% endif %}
+
+  {% if chart_diversity_years != "[]" %}
+  const diversitySeries = {
+    total: { data: {{ chart_diversity_total|safe }}, color: '#007bff', label: "Tout" },
+    hommes: { data: {{ chart_diversity_hommes|safe }}, color: '#17a2b8', label: 'Hommes' },
+    femmes: { data: {{ chart_diversity_femmes|safe }}, color: '#e83e8c', label: 'Femmes' }
+  };
+  const diversityChart = new Chart(document.getElementById('chart-diversity').getContext('2d'), {
+    type: 'line',
+    data: {
+      labels: {{ chart_diversity_years|safe }},
+      datasets: [{
+        label: diversitySeries.total.label,
+        data: diversitySeries.total.data,
+        borderColor: diversitySeries.total.color,
+        backgroundColor: diversitySeries.total.color,
+        tension: 0.2,
+        pointRadius: 1
+      }]
+    },
+    options: {
+      maintainAspectRatio: false,
+      scales: { y: { min: 0, max: 1 } },
+      plugins: { legend: { display: false } }
+    }
+  });
+  document.querySelectorAll('[data-diversity-serie]').forEach(function (btn) {
+    btn.addEventListener('click', function () {
+      document.querySelectorAll('[data-diversity-serie]').forEach(function (b) { b.classList.remove('active'); });
+      btn.classList.add('active');
+      const serie = diversitySeries[btn.dataset.diversitySerie];
+      diversityChart.data.datasets[0].data = serie.data;
+      diversityChart.data.datasets[0].borderColor = serie.color;
+      diversityChart.data.datasets[0].backgroundColor = serie.color;
+      diversityChart.data.datasets[0].label = serie.label;
+      diversityChart.update();
+    });
+  });
+  {% endif %}
+
+  {% if epicenes %}
+  new Chart(document.getElementById('chart-epicene').getContext('2d'), {
+    type: 'bar',
+    data: {
+      labels: {{ chart_epicene_labels|safe }},
+      datasets: [
+        { label: 'Hommes', data: {{ chart_epicene_m|safe }}, backgroundColor: '#17a2b8' },
+        { label: 'Femmes', data: {{ chart_epicene_f|safe }}, backgroundColor: '#e83e8c' }
+      ]
+    },
+    options: {
+      indexAxis: 'y',
+      maintainAspectRatio: false,
+      scales: { x: { stacked: true, beginAtZero: true }, y: { stacked: true } }
     }
   });
   {% endif %}

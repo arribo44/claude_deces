@@ -11,8 +11,10 @@ urlpatterns = [
     path('backoffice/donnees-prod/', include('donnees_prod.urls')),
     path('backoffice/diagnostic/', include('diagnostics.urls')),
     path('backoffice/preparation/', include('preparation.urls')),
+    path('backoffice/prenoms/', include('prenoms.urls')),
     path('backoffice/export/', include('export.urls')),
     path('backoffice/referentiel/', include('referentiel.urls')),
     path('backoffice/logs/', include('logs.urls')),
+    path('deces/', include('deces.urls')),
     path('', include('stats.urls')),
 ]

@@ -1,0 +1,10 @@
+{% load deces_extras humanize %}
+{% if pagination.pages > 1 %}
+<nav class="d-flex justify-content-between align-items-center" aria-label="Pages">
+  <span class="text-muted small">Page {{ pagination.page|intcomma }} sur {{ pagination.pages|intcomma }}</span>
+  <span>
+    {% if pagination.page > 1 %}<a class="btn btn-sm btn-outline-secondary" href="{% url_page pagination.page|add:-1 %}">Précédente</a>{% endif %}
+    {% if pagination.page < pagination.pages %}<a class="btn btn-sm btn-outline-secondary" href="{% url_page pagination.page|add:1 %}">Suivante</a>{% endif %}
+  </span>
+</nav>
+{% endif %}

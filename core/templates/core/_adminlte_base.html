@@ -52,6 +52,7 @@
     </div>
     <section class="content">
       <div class="container-fluid">
+        {% if mode_echantillon %}<div class="alert alert-warning py-1 px-2 small">Mode échantillon : seule une petite partie des noms de famille est présente.</div>{% endif %}
         {% if messages %}
           {% for message in messages %}
             <div class="alert alert-{{ message.tags|default:'info' }} alert-dismissible">

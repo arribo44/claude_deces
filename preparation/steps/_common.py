@@ -1,6 +1,28 @@
 """Fragments SQL partagés entre les étapes de préparation qui complètent des dates
 partiellement inconnues (voir random_death_date.py, random_day.py)."""
 
+from core.duckdb_utils import get_columns
+
+
+def stable_random_sql(salt: str, hash_column: str = '"Id_HASH"') -> str:
+    """Équivalent reproductible de random() : nombre dans [0, 1[ tiré du md5 de "Id_HASH" et
+    de `salt`. Un même enregistrement reçoit donc toujours la même valeur, y compris quand la
+    chaîne d'étapes est rejouée sur un nouveau fichier. `salt` doit différer pour chaque
+    tirage (ex. mois et jour) afin que les tirages restent indépendants."""
+    return (
+        f"(CAST('0x' || substr(md5(coalesce({hash_column}, '') || '|{salt}'), 1, 8) AS BIGINT)"
+        " / 4294967296.0)"
+    )
+
+
+def require_id_hash(con, table: str) -> None:
+    if "Id_HASH" not in get_columns(con, table):
+        raise ValueError(
+            'La colonne "Id_HASH" n\'existe pas : exécutez d\'abord l\'étape "Créer colonnes '
+            'ID_HASH et UPDATED" (elle rend les tirages de dates reproductibles).'
+        )
+
+
 # Nombre de jours du mois `mo` pour l'année `yr` (colonnes attendues dans la requête
 # appelante). Bissextile : divisible par 4, sauf les siècles non divisibles par 400.
 DAYS_IN_MONTH_SQL = """

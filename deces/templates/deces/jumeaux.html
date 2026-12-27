@@ -1,0 +1,42 @@
+{% extends "core/base_frontend.html" %}
+{% load humanize deces_extras %}
+{% block title %}Jumeaux, triplés et plus — Décès France{% endblock %}
+{% block page_title %}Jumeaux, triplés et plus{% endblock %}
+{% block extra_css %}<meta name="robots" content="noindex">{% endblock %}
+
+{% block content %}
+<p class="text-muted">
+  Personnes de même nom, nées le même jour dans la même commune, toutes décédées. Liens probables : le fichier
+  n'indique pas les parents.
+</p>
+<form method="get" class="form-inline mb-3">
+  <label class="mr-1" for="min">Naissances</label>
+  <select name="min" id="min" class="form-control form-control-sm mr-3">
+    {% for nb, n in tailles %}<option value="{{ nb }}" {% if nb == taille_min %}selected{% endif %}>{{ nb|nom_multiple }} ou plus ({{ n|intcomma }} {{ nb|nom_multiple|lower }})</option>{% endfor %}
+  </select>
+  <label class="mr-1" for="nom">Nom</label>
+  <input type="text" name="nom" id="nom" value="{{ nom }}" class="form-control form-control-sm mr-2">
+  <button class="btn btn-primary btn-sm">Filtrer</button>
+</form>
+<p><strong>{{ pagination.total|intcomma }}</strong> naissance{{ pagination.total|pluralize }} multiple{{ pagination.total|pluralize }}</p>
+{% if groupes %}
+<div class="card"><div class="card-body p-0 table-responsive">
+  <table class="table table-sm mb-0">
+    <thead><tr><th>Nom</th><th>Type</th><th>Prénoms</th><th>Naissance</th><th>Commune</th><th class="text-right">Confiance</th></tr></thead>
+    <tbody>
+      {% for g in groupes %}{% with premier=g.membres.0 %}
+      <tr>
+        <td>{{ premier.nom }}</td>
+        <td>{{ g.nb|nom_multiple }}</td>
+        <td>{% for m in g.membres %}<a href="{% url 'deces:personne' m.id %}">{{ m.prenoms }}</a>{% if not forloop.last %}<br>{% endif %}{% endfor %}</td>
+        <td class="text-nowrap">{{ premier.date_naissance|date:"d/m/Y" }}</td>
+        <td>{{ premier.commune_naissance }}</td>
+        <td class="text-right">{{ g.confiance }} %</td>
+      </tr>
+      {% endwith %}{% endfor %}
+    </tbody>
+  </table>
+</div></div>
+{% include "deces/_pagination.html" %}
+{% endif %}
+{% endblock %}

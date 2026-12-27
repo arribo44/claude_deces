@@ -11,38 +11,91 @@
   </div>
 {% endif %}
 
+<div class="card card-outline card-primary">
+  <div class="card-body d-flex align-items-center flex-wrap">
+    <div class="mr-auto">
+      {% if oldest_computed %}
+        <i class="fas fa-clock mr-1 text-muted"></i>Compteurs en cache — plus ancien calcul :
+        <strong>{{ oldest_computed|date:"d/m/Y H:i" }}</strong>.
+      {% else %}
+        <i class="fas fa-info-circle mr-1 text-muted"></i>Aucun compteur calculé pour l'instant.
+      {% endif %}
+      {% if stale_count %}
+        <span class="badge badge-secondary ml-1" title="Une étape de préparation a été exécutée le {{ last_run|date:'d/m/Y H:i' }}, après le calcul de ces compteurs.">
+          <i class="fas fa-history"></i> {{ stale_count }} périmé{{ stale_count|pluralize }}
+        </span>
+      {% endif %}
+      {% if missing_count %}
+        <span class="badge badge-light ml-1">{{ missing_count }} non calculé{{ missing_count|pluralize }}</span>
+      {% endif %}
+    </div>
+    <form method="post" action="{% url 'diagnostics:check_recompute_all' %}" class="mb-0"
+          onsubmit="var b=this.querySelector('button'); b.disabled=true; b.innerHTML='<i class=&quot;fas fa-spinner fa-spin&quot;></i> Calcul en cours (≈ 30 s)…';">
+      {% csrf_token %}
+      <button type="submit" class="btn btn-primary" {% if not db_exists %}disabled{% endif %}>
+        <i class="fas fa-sync-alt"></i> Recalculer tout
+      </button>
+    </form>
+  </div>
+</div>
+
+{% for group in groups %}
 <div class="card">
   <div class="card-header">
-    <h3 class="card-title">Requêtes de diagnostic</h3>
+    <h3 class="card-title">{{ group.name }}</h3>
   </div>
   <div class="card-body p-0">
     <table class="table table-striped mb-0">
       <thead>
         <tr>
-          <th>Diagnostic</th>
+          <th style="width: 22%">Diagnostic</th>
           <th>Description</th>
-          <th>Résultats</th>
-          <th></th>
+          <th style="width: 8%">Résultats</th>
+          <th style="width: 14%"></th>
         </tr>
       </thead>
       <tbody>
-        {% for check in checks %}
+        {% for check in group.checks %}
           <tr>
             <td>{{ check.label }}</td>
             <td class="text-muted">{{ check.description }}</td>
-            <td>
-              {% if check.count is None %}
-                <span class="text-muted">—</span>
-              {% elif check.count > 0 %}
-                <span class="badge badge-warning">{{ check.count }}</span>
-              {% else %}
-                <span class="badge badge-success">0</span>
-              {% endif %}
+            <td class="text-nowrap">
+              {% with r=check.result %}
+                {% if not r %}
+                  <span class="text-muted" title="Pas encore calculé : cliquez sur Recalculer.">—</span>
+                {% elif r.error %}
+                  <span class="badge badge-danger" title="{{ r.error }}">Erreur</span>
+                {% elif r.count > 0 %}
+                  <span class="badge badge-warning">{{ r.count }}</span>
+                {% else %}
+                  <span class="badge badge-success">0</span>
+                {% endif %}
+                {% if r %}
+                  <div class="small {% if check.stale %}text-secondary{% else %}text-muted{% endif %}"
+                       title="Calculé le {{ r.computed_at|date:'d/m/Y H:i' }} en {{ r.duration_seconds|floatformat:1 }} s{% if check.stale %} — périmé : une étape de préparation a été exécutée depuis{% endif %}">
+                    {% if check.stale %}<i class="fas fa-history"></i> {% endif %}{{ r.computed_at|date:"d/m H:i" }}
+                  </div>
+                {% endif %}
+              {% endwith %}
             </td>
-            <td>
+            <td class="text-nowrap">
               <a href="{% url 'diagnostics:check_detail' check.slug %}" class="btn btn-sm btn-outline-primary {% if not db_exists %}disabled{% endif %}">
                 <i class="fas fa-search"></i> Voir
               </a>
+              <form method="post" action="{% url 'diagnostics:check_recompute' check.slug %}" class="d-inline"
+                    onsubmit="var b=this.querySelector('button'); b.disabled=true; b.innerHTML='<i class=&quot;fas fa-spinner fa-spin&quot;></i>';">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-secondary" title="Recalculer ce diagnostic" {% if not db_exists %}disabled{% endif %}>
+                  <i class="fas fa-sync-alt"></i>
+                </button>
+              </form>
+              <form method="post" action="{% url 'diagnostics:check_hide' check.slug %}" class="d-inline"
+                    onsubmit="return confirm('Supprimer le diagnostic « {{ check.label|escapejs }} » de la liste ?\n\nIl restera réaffichable depuis « Diagnostics masqués » en bas de page.');">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-danger" title="Supprimer ce diagnostic de la liste">
+                  <i class="fas fa-times"></i>
+                </button>
+              </form>
             </td>
           </tr>
         {% endfor %}
@@ -50,4 +103,40 @@
     </table>
   </div>
 </div>
+{% endfor %}
+
+{% if hidden_checks %}
+<div class="card collapsed-card">
+  <div class="card-header">
+    <h3 class="card-title text-muted">
+      <i class="fas fa-eye-slash mr-1"></i>Diagnostics masqués ({{ hidden_checks|length }})
+    </h3>
+    <div class="card-tools">
+      <button type="button" class="btn btn-tool" data-card-widget="collapse" title="Afficher / replier">
+        <i class="fas fa-plus"></i>
+      </button>
+    </div>
+  </div>
+  <div class="card-body p-0">
+    <table class="table table-sm mb-0">
+      <tbody>
+        {% for check in hidden_checks %}
+          <tr>
+            <td class="text-muted">{{ check.group }}</td>
+            <td>{{ check.label }}</td>
+            <td class="text-right">
+              <form method="post" action="{% url 'diagnostics:check_restore' check.slug %}" class="d-inline">
+                {% csrf_token %}
+                <button type="submit" class="btn btn-sm btn-outline-secondary">
+                  <i class="fas fa-undo"></i> Réafficher
+                </button>
+              </form>
+            </td>
+          </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endif %}
 {% endblock %}

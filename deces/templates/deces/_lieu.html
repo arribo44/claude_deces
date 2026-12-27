@@ -1,0 +1,1 @@
+{% if code_actuel %}<a href="{% url 'deces:commune' code_actuel %}">{{ commune|default:"commune inconnue" }}</a> <span class="text-muted">({{ dept }})</span>{% else %}{{ commune|default:"lieu inconnu" }}{% if pays and pays != "FRANCE" and pays != "FRANCE OU ANCIENS TERRITOIRES FRANÇAIS" %} <span class="text-muted">({{ pays }})</span>{% endif %}{% endif %}

@@ -3,7 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
-from ._common import VALID_MONTHS_FOR_DAY_SQL
+from ._common import VALID_MONTHS_FOR_DAY_SQL, require_id_hash, stable_random_sql
 
 
 class FixUnknownMonthStepHandler(BaseStepHandler):
@@ -42,25 +42,26 @@ class FixUnknownMonthStepHandler(BaseStepHandler):
         if not count:
             return f'Aucun mois à compléter dans "{column}" (aucun enregistrement au format AAAA00JJ).'
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, [column, datetime_column]):
             con.execute(
                 f"""
                 WITH to_fix AS (
-                    SELECT rowid AS rid,
+                    SELECT rowid AS rid, "Id_HASH" AS h,
                            CAST(substr("{column}", 1, 4) AS INTEGER) AS yr,
                            CAST(substr("{column}", 7, 2) AS INTEGER) AS da
                     FROM {table}
                     WHERE {condition}
                 ),
                 with_month AS (
-                    SELECT rid, yr, da, ({VALID_MONTHS_FOR_DAY_SQL}) AS valid_months
+                    SELECT rid, h, yr, da, ({VALID_MONTHS_FOR_DAY_SQL}) AS valid_months
                     FROM to_fix
                 ),
                 with_pick AS (
                     SELECT rid, yr, da,
-                        valid_months[CAST(floor(random() * len(valid_months)) + 1 AS INTEGER)] AS mo
+                        valid_months[CAST(floor({stable_random_sql(self.slug + ':mois', 'h')} * len(valid_months)) + 1 AS INTEGER)] AS mo
                     FROM with_month
                 )
                 UPDATE {table}

@@ -1,0 +1,10 @@
+{% if not avec_lieux %}<p class="text-muted small">Le choix d'un département ou d'une commune sera possible quand la table PRENOMS aura été reconstruite (étape « Table PROD des PRENOMS (décennie) », choix « Toutes les années »).</p>{% endif %}
+<div class="form-row">
+  {% for field in form %}
+    <div class="form-group {% if field.name == 'prenoms' %}col-md-6{% elif field.name == 'dept' or field.name == 'commune' %}col-md-3{% else %}col-md-2 col-6{% endif %}">
+      <label for="{{ field.id_for_label }}" class="small mb-1">{{ field.label }}</label>
+      {{ field }}
+      {% for error in field.errors %}<div class="text-danger small">{{ error }}</div>{% endfor %}
+    </div>
+  {% endfor %}
+</div>

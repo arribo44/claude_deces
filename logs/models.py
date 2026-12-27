@@ -13,6 +13,7 @@ class ActionLog(models.Model):
         ("export", "Export"),
         ("preparation", "Préparation"),
         ("batch", "Batch"),
+        ("diagnostic", "Diagnostic"),
     ]
 
     created_at = models.DateTimeField(auto_now_add=True)
@@ -21,7 +22,7 @@ class ActionLog(models.Model):
     triggered_by = models.ForeignKey(
         settings.AUTH_USER_MODEL, null=True, blank=True, on_delete=models.SET_NULL
     )
-    # Identifiant de l'exécution côté DuckDB (preparation.views._run_step), permettant de
+    # Identifiant de l'exécution côté DuckDB (preparation.runner.run_step), permettant de
     # relier cette entrée au détail avant/après enregistré dans
     # core.duckdb_utils.AUDIT_TABLE_NAME (table "preparation_audit_log"). Vide si l'action
     # n'a pas de détail ligne-par-ligne (import, export, batch).

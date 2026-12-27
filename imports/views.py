@@ -9,7 +9,26 @@ from django.utils import timezone
 from core import duckdb_utils
 from logs.services import log_action
 
+from preparation.runner import active_batch, reset_steps
+
 from .models import ImportRun
+
+# Colonnes du fichier source dont dépendent les étapes de préparation.
+COLONNES_REQUISES = {
+    "nom", "prenoms", "sexe", "age", "date_naissance0", "code_insee_naissance",
+    "commune_naissance", "pays_naissance", "date_deces0", "code_insee_deces",
+    "fichier_origine", "date_naissance", "date_deces",
+}
+
+
+def _check_parquet(con, path: str):
+    """Refuse un fichier inexploitable avant de remplacer les données de pré-PROD."""
+    rows = con.execute("DESCRIBE SELECT * FROM read_parquet(?)", [path]).fetchall()
+    missing = COLONNES_REQUISES - {r[0] for r in rows}
+    if missing:
+        raise ValueError(f"colonne(s) manquante(s) dans le fichier : {', '.join(sorted(missing))}.")
+    if not con.execute("SELECT COUNT(*) FROM read_parquet(?)", [path]).fetchone()[0]:
+        raise ValueError("le fichier ne contient aucune ligne.")
 
 
 @login_required(login_url="login")
@@ -36,6 +55,10 @@ def import_run(request):
         messages.error(request, "Fichier parquet invalide.")
         return redirect("imports:import_home")
 
+    if active_batch() is not None:
+        messages.error(request, "Un lot de préparation est en cours : attendez sa fin pour importer.")
+        return redirect("imports:import_home")
+
     run = ImportRun.objects.create(
         parquet_filename=filename,
         target_table=settings.DUCKDB_TABLE_NAME,
@@ -47,6 +70,7 @@ def import_run(request):
     start = time.monotonic()
     try:
         with duckdb_utils.write_connection() as con:
+            _check_parquet(con, str(parquet_path))
             con.execute(
                 f'CREATE OR REPLACE TABLE {settings.DUCKDB_TABLE_NAME} AS '
                 f'SELECT * FROM read_parquet(?)',
@@ -77,6 +101,9 @@ def import_run(request):
     run.finished_at = timezone.now()
     run.duration_seconds = time.monotonic() - start
     run.save()
+    # Données remplacées : toute la chaîne de nettoyage est à rejouer.
+    reset_steps()
+    messages.info(request, "Toutes les étapes de préparation sont repassées en attente.")
     messages.success(request, f"Import réussi : {row_count:,} lignes chargées dans '{settings.DUCKDB_TABLE_NAME}'.".replace(",", " "))
     log_action(
         "import",

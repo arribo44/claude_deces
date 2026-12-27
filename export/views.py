@@ -72,3 +72,127 @@ def export_home(request):
             form = ExportForm(year_choices=year_choices)
 
     return render(request, "export/export_home.html", {"form": form})
+
+
+CSV_VIEW_PAGE_SIZE = 100
+
+
+def _resolve_csv(filename: str):
+    """Chemin d'un CSV du dossier d'export, ou Http404 : seul un nom de fichier simple
+    (pas de sous-dossier, pas de "..") situé directement dans EXPORT_CSV_DIR est servi."""
+    from django.http import Http404
+
+    base = settings.EXPORT_CSV_DIR.resolve()
+    path = (base / filename).resolve()
+    if path.parent != base or path.suffix.lower() != ".csv" or not path.is_file():
+        raise Http404("Fichier d'export introuvable.")
+    return path
+
+
+@login_required(login_url="login")
+def csv_view(request, filename):
+    """Visualisation paginée d'un CSV exporté (séparateur ';'), lu par DuckDB sans charger
+    tout le fichier."""
+    import duckdb
+
+    path = _resolve_csv(filename)
+    try:
+        page = max(1, int(request.GET.get("page", 1)))
+    except ValueError:
+        page = 1
+
+    source = "read_csv(?, delim=';', header=true, all_varchar=true)"
+    con = duckdb.connect()
+    try:
+        total = con.execute(f"SELECT COUNT(*) FROM {source}", [str(path)]).fetchone()[0]
+        total_pages = max(1, -(-total // CSV_VIEW_PAGE_SIZE))
+        page = min(page, total_pages)
+        cur = con.execute(
+            f"SELECT * FROM {source} LIMIT {CSV_VIEW_PAGE_SIZE} OFFSET {(page - 1) * CSV_VIEW_PAGE_SIZE}",
+            [str(path)],
+        )
+        columns = [d[0] for d in cur.description]
+        rows = cur.fetchall()
+    finally:
+        con.close()
+
+    stat = path.stat()
+    context = {
+        "filename": path.name,
+        "file_path": str(path),
+        "file_size_mb": stat.st_size / 1_048_576,
+        "modified_at": timezone.datetime.fromtimestamp(stat.st_mtime, tz=timezone.get_current_timezone()),
+        "columns": columns,
+        "rows": rows,
+        "total": total,
+        "page": page,
+        "total_pages": total_pages,
+        "first_row": (page - 1) * CSV_VIEW_PAGE_SIZE + 1 if total else 0,
+        "last_row": min(page * CSV_VIEW_PAGE_SIZE, total),
+        "back_url": request.GET.get("back", ""),
+    }
+    return render(request, "export/csv_view.html", context)
+
+
+@login_required(login_url="login")
+def csv_download(request, filename):
+    from django.http import FileResponse
+
+    path = _resolve_csv(filename)
+    return FileResponse(open(path, "rb"), as_attachment=True, filename=path.name, content_type="text/csv")
+
+
+LOCAL_ADDRESSES = {"127.0.0.1", "::1"}
+
+
+def _open_with_default_app(path) -> None:
+    """Ouvre le fichier avec le logiciel associé à son extension sur la machine qui fait
+    tourner le serveur (ex. LibreOffice Calc pour .csv), comme un double-clic."""
+    import os
+    import platform
+    import subprocess
+
+    system = platform.system()
+    if system == "Windows":
+        os.startfile(str(path))  # noqa: S606
+        return
+    command = ["open", str(path)] if system == "Darwin" else ["xdg-open", str(path)]
+    subprocess.Popen(
+        command,
+        stdin=subprocess.DEVNULL,
+        stdout=subprocess.DEVNULL,
+        stderr=subprocess.DEVNULL,
+        start_new_session=True,  # le logiciel survit à un redémarrage du serveur
+    )
+
+
+@login_required(login_url="login")
+def csv_open(request, filename):
+    """Lance le fichier dans le logiciel associé du PC. Réservé aux requêtes locales : le
+    serveur tourne sur le poste de l'utilisateur, un navigateur distant ne doit pas pouvoir
+    ouvrir des fichiers sur cette machine."""
+    from django.utils.http import url_has_allowed_host_and_scheme
+
+    if request.method != "POST":
+        return redirect("export:csv_view", filename=filename)
+
+    path = _resolve_csv(filename)
+    next_url = request.POST.get("next", "")
+    if not url_has_allowed_host_and_scheme(next_url, allowed_hosts={request.get_host()}):
+        next_url = ""
+
+    if request.META.get("REMOTE_ADDR") not in LOCAL_ADDRESSES:
+        messages.error(
+            request,
+            "Ouverture dans un logiciel impossible depuis un autre poste : utilisez "
+            "« Télécharger ».",
+        )
+    else:
+        try:
+            _open_with_default_app(path)
+        except Exception as exc:
+            messages.error(request, f"Impossible d'ouvrir le fichier : {exc}")
+        else:
+            messages.success(request, f"Ouverture de {path.name} dans le logiciel associé…")
+
+    return redirect(next_url or "export:csv_view", **({} if next_url else {"filename": filename}))

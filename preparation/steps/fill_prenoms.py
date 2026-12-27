@@ -1,8 +1,11 @@
 from django import forms
 from django.conf import settings
 
+from core.duckdb_utils import attach_finale
+
+from ..qualite import verifier_qualite
 from ..registry import BaseStepHandler, register_step
-from ._prenoms_common import ensure_prenoms_table
+from ._prenoms_common import ensure_prenoms_table, fill_prenoms_from_deces
 
 
 @register_step
@@ -49,37 +52,21 @@ class FillPrenomsStepHandler(BaseStepHandler):
         if not annee:
             raise ValueError("Aucune année sélectionnée.")
 
-        finale_path = str(settings.DUCKDB_FINALE_PATH).replace("'", "''")
         table = settings.PRENOMS_TABLE_NAME
 
-        con.execute(f"ATTACH '{finale_path}' AS finale")
+        verifier_qualite(con)
+        attach_finale(con)
         try:
             ensure_prenoms_table(con, "finale", table)
 
-            con.execute(f"DELETE FROM finale.{table} WHERE FICHIER = ?", [annee])
-
-            con.execute(
-                f"""
-                INSERT INTO finale.{table} (EVT, LEVEL, SEXE, "DATE", code_dpt, PAYS, PRENOM, FICHIER)
-                WITH split AS (
-                    SELECT
-                        sexe, date_naissance, date_deces, db_code_dept, dd_code_dept,
-                        pays_naissance, dd_pays, fichier_origine,
-                        TRIM(unnest(string_split(prenoms, ','))) AS prenom,
-                        generate_subscripts(string_split(prenoms, ','), 1) AS idx
-                    FROM deces
-                    WHERE fichier_origine = ?
-                      AND prenoms IS NOT NULL AND TRIM(prenoms) != ''
-                )
-                SELECT 'DB', CASE WHEN idx = 1 THEN 'P' ELSE 'S' END, sexe, CAST(date_naissance AS DATE),
-                       db_code_dept, pays_naissance, prenom, fichier_origine
-                FROM split
-                UNION ALL
-                SELECT 'DD', CASE WHEN idx = 1 THEN 'P' ELSE 'S' END, sexe, CAST(date_deces AS DATE),
-                       dd_code_dept, dd_pays, prenom, fichier_origine
-                FROM split
-                """,
-                [annee],
+            fill_prenoms_from_deces(
+                con,
+                "finale",
+                table,
+                deces_where="fichier_origine = ?",
+                deces_params=[annee],
+                delete_where="FICHIER = ?",
+                delete_params=[annee],
             )
 
             count = con.execute(

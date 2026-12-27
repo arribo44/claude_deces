@@ -3,10 +3,17 @@ import unicodedata
 
 from django import forms
 from nameparser import HumanName
+from nameparser.config import CONSTANTS
 
 from core.duckdb_utils import AUDIT_TABLE_NAME, ensure_audit_table, ensure_updated_column, get_columns
 
 from ..registry import BaseStepHandler, register_step
+
+# nameparser reconnaît nativement "da"/"de"/"do"/"dos" comme préfixes de nom de famille
+# composé, mais pas "das" (féminin pluriel, ex. "das Dores", "das Tores") : sans cet ajout,
+# HumanName("MARIA DAS DORES").last ne renvoie que "DORES", jamais associé à la particule
+# configurée "das Dores", et l'enregistrement est silencieusement ignoré par apply().
+CONSTANTS.prefixes.add("das")
 
 # Particules de nom de famille portugaises fréquemment laissées dans "prenoms" quand "nom"
 # est vide (le champ "prenoms" de cette base stocke les prénoms/particules sous forme de

@@ -1,0 +1,20 @@
+{% load static %}
+{{ chart|json_script:"chart-data" }}
+<div style="height:260px;"><canvas id="chart" role="img" aria-label="{{ chart_titre }}"></canvas></div>
+<script src="{% static 'vendor/plugins/chart.js/chart.min.js' %}"></script>
+<script>
+  (function () {
+    const d = JSON.parse(document.getElementById('chart-data').textContent);
+    new Chart(document.getElementById('chart').getContext('2d'), {
+      type: 'bar',
+      data: { labels: d.labels, datasets: [{ label: 'Personnes', data: d.data, backgroundColor: '#2a78d6', borderRadius: 4, maxBarThickness: 24 }] },
+      options: {
+        maintainAspectRatio: false,
+        animation: false,
+        interaction: { mode: 'index', intersect: false },
+        scales: { x: { grid: { display: false } }, y: { beginAtZero: true, ticks: { precision: 0 }, grid: { color: '#eceff1' } } },
+        plugins: { legend: { display: false } }
+      }
+    });
+  })();
+</script>

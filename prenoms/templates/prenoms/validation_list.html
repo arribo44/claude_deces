@@ -1,0 +1,275 @@
+{% extends "core/base_backoffice.html" %}
+{% load core_extras %}
+
+{% block title %}Prénoms à valider — Décès France{% endblock %}
+{% block page_title %}Prénoms à valider{% endblock %}
+
+{% block content %}
+{% if analysis_missing %}
+  <div class="callout callout-warning">
+    <i class="fas fa-exclamation-triangle mr-1"></i>Aucune analyse disponible : exécutez d'abord l'étape
+    « Analyser les fautes de frappe probables dans les prénoms » dans
+    <a href="{% url 'preparation:step_list' %}?categorie=nom_prenom">Préparation</a>.
+  </div>
+{% else %}
+
+<div class="callout callout-info small">
+  Indice de confiance (0-100) : à partir de <strong>{{ seuil_auto }}</strong>, la correction est appliquée
+  d'office ; de <strong>{{ seuil_min }}</strong> à {{ seuil_auto|add:"-1" }}, elle attend votre décision ; en dessous, elle
+  n'est pas proposée. Vos réponses sont mémorisées (par prénom, ou pour une ligne précise via son Id_HASH) et
+  appliquées par l'étape « Appliquer les corrections de prénoms ». Une décision prime toujours sur la correction
+  d'office.
+</div>
+
+<ul class="nav nav-pills mb-3">
+  {% for key, label in statuts %}
+    <li class="nav-item">
+      <a class="nav-link {% if statut == key %}active{% endif %}" href="?statut={{ key }}&mode={{ mode }}{% if mode == 'groupe' %}&taille={{ group_page_size }}{% endif %}{% if sexe %}&sexe={{ sexe }}{% endif %}{% if type_faute %}&type={{ type_faute }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}">
+        {{ label }} <span class="badge {% if statut == key %}badge-light{% else %}badge-secondary{% endif %}">{{ counts|dict_get:key }}</span>
+      </a>
+    </li>
+  {% endfor %}
+</ul>
+
+<form method="get" class="form-inline mb-3">
+  <input type="hidden" name="statut" value="{{ statut }}">
+  <select name="sexe" class="form-control form-control-sm mr-2">
+    <option value="">Sexe : tous</option>
+    <option value="F" {% if sexe == "F" %}selected{% endif %}>Femmes</option>
+    <option value="M" {% if sexe == "M" %}selected{% endif %}>Hommes</option>
+  </select>
+  <select name="type" class="form-control form-control-sm mr-2">
+    <option value="">Type de faute : tous</option>
+    {% for key, label in type_labels.items %}
+      <option value="{{ key }}" {% if type_faute == key %}selected{% endif %}>{{ label }}</option>
+    {% endfor %}
+  </select>
+  <input type="text" name="q" value="{{ q }}" placeholder="Prénom ou suggestion" class="form-control form-control-sm mr-2">
+  <input type="hidden" name="mode" value="{{ mode }}">
+  {% if mode == "groupe" %}
+    <select name="taille" class="form-control form-control-sm mr-2" title="Prénoms corrigés par page">
+      {% for n in group_page_sizes %}<option value="{{ n }}" {% if n == group_page_size %}selected{% endif %}>{{ n }} par page</option>{% endfor %}
+    </select>
+  {% endif %}
+  <button type="submit" class="btn btn-sm btn-outline-primary mr-auto"><i class="fas fa-filter"></i> Filtrer</button>
+  <div class="btn-group btn-group-sm ml-2">
+    <a href="?statut={{ statut }}&mode=groupe{% if sexe %}&sexe={{ sexe }}{% endif %}{% if type_faute %}&type={{ type_faute }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="btn {% if mode == 'groupe' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+      <i class="fas fa-layer-group"></i> Par prénom corrigé
+    </a>
+    <a href="?statut={{ statut }}&mode=detail{% if sexe %}&sexe={{ sexe }}{% endif %}{% if type_faute %}&type={{ type_faute }}{% endif %}{% if q %}&q={{ q|urlencode }}{% endif %}" class="btn {% if mode == 'detail' %}btn-primary{% else %}btn-outline-primary{% endif %}">
+      <i class="fas fa-list"></i> Détail ligne par ligne
+    </a>
+  </div>
+</form>
+
+{% if mode == "groupe" %}
+<form method="post" action="{% url 'prenoms:validation_decide' %}" id="group-form">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ current_url }}">
+
+  <div class="card">
+    <div class="card-header d-flex align-items-center flex-wrap">
+      <h3 class="card-title mr-auto">
+        {{ total_groups }} prénom{{ total_groups|pluralize }} corrigé{{ total_groups|pluralize }}
+        <small class="text-muted">({{ total_selected }} variante{{ total_selected|pluralize }})</small>
+      </h3>
+      <span class="small text-muted mr-2">Toute la page :</span>
+      <button type="submit" name="do" value="page_accept" class="btn btn-sm btn-success mr-1"
+              title="Accepte les variantes cochées de tous les prénoms de la page ; les décochées restent en attente">
+        <i class="fas fa-check-double"></i> Accepter les cochées
+      </button>
+      <button type="submit" name="do" value="page_split" class="btn btn-sm btn-outline-success"
+              onclick="return confirm('Accepter les variantes cochées ET refuser les variantes décochées de tous les prénoms de la page ?');"
+              title="Accepte les cochées et refuse les décochées (vrais prénoms), pour toute la page">
+        <i class="fas fa-check"></i> cochées / <i class="fas fa-times"></i> autres
+      </button>
+    </div>
+    <div class="card-body p-0">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th style="width: 16%">Prénom corrigé</th>
+            <th>Variantes fautives <span class="small text-muted font-weight-normal">— cochée = à corriger ; survol = exemples de lignes</span></th>
+            <th class="text-right" style="width: 17%">Décision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for g in page_obj %}
+            <tr>
+              <td>
+                <input type="hidden" name="groups" value="{{ g.key }}">
+                <input type="text" name="gcorr::{{ g.key }}" value="{{ g.suggestion }}" class="form-control form-control-sm font-weight-bold" title="Correction appliquée aux variantes cochées (modifiable)">
+                <div class="small text-muted mt-1">
+                  {% if g.sexe == "F" %}<i class="fas fa-venus"></i>{% else %}<i class="fas fa-mars"></i>{% endif %}
+                  {{ g.n_suggestion }} pers. · {{ g.variants|length }} variante{{ g.variants|length|pluralize }} · {{ g.n_lignes }} ligne{{ g.n_lignes|pluralize }}
+                </div>
+                <div class="small mt-1">
+                  <a href="#" onclick="document.querySelectorAll('input[data-group=&quot;{{ g.key|escapejs }}&quot;]').forEach(c => c.checked = true); return false;">tout cocher</a> ·
+                  <a href="#" onclick="document.querySelectorAll('input[data-group=&quot;{{ g.key|escapejs }}&quot;]').forEach(c => c.checked = false); return false;">tout décocher</a> ·
+                  <a href="?statut=tous&mode=detail&sexe={{ g.sexe }}&q={{ g.suggestion|urlencode }}">détail</a>
+                </div>
+              </td>
+              <td>
+                {% for v in g.variants %}
+                  <input type="hidden" name="all::{{ g.key }}" value="{{ v.prenom }}">
+                  <input type="hidden" name="conf::{{ v.key }}" value="{{ v.confiance }}">
+                  <label class="mb-1 mr-1 px-2 py-1 border rounded d-inline-flex align-items-center variant-chip {% if v.statut == 'accepte' %}border-success{% elif v.statut == 'refuse' %}border-danger{% endif %}"
+                         style="cursor: pointer; font-weight: normal;" title="{{ v.tooltip }}{% if v.n_autre_sexe %}&#10;⚠ porté aussi par {{ v.n_autre_sexe }} personne(s) de l'autre sexe{% endif %}&#10;{{ v.type_label }}">
+                    <input type="checkbox" class="mr-1" name="g::{{ g.key }}" value="{{ v.prenom }}" data-group="{{ g.key }}" {% if v.prechecked %}checked{% endif %}>
+                    {% if v.statut == 'refuse' %}<s>{{ v.prenom }}</s>{% else %}{{ v.prenom }}{% endif %}
+                    <span class="badge ml-1 {% if v.confiance >= seuil_auto %}badge-success{% elif v.confiance >= precheck_min %}badge-warning{% else %}badge-light{% endif %}">{{ v.confiance }}</span>
+                    {% if v.n_prenom > 1 %}<span class="badge badge-secondary ml-1" title="occurrences">×{{ v.n_prenom }}</span>{% endif %}
+                    {% if v.n_autre_sexe %}<i class="fas fa-venus-mars text-warning ml-1"></i>{% endif %}
+                    {% if v.statut == 'accepte' %}<i class="fas fa-check text-success ml-1" title="déjà acceptée"></i>{% elif v.statut == 'refuse' %}<i class="fas fa-times text-danger ml-1" title="déjà refusée"></i>{% endif %}
+                  </label>
+                {% endfor %}
+              </td>
+              <td class="text-right">
+                <button type="submit" name="do" value="group_accept::{{ g.key }}" class="btn btn-sm btn-success mb-1" title="Accepte les variantes cochées ; les décochées restent en attente">
+                  <i class="fas fa-check"></i> Accepter cochées
+                </button>
+                <button type="submit" name="do" value="group_split::{{ g.key }}" class="btn btn-sm btn-outline-success mb-1" title="Accepte les cochées et refuse les décochées (vrais prénoms)">
+                  <i class="fas fa-check"></i> / <i class="fas fa-times"></i> autres
+                </button>
+              </td>
+            </tr>
+          {% empty %}
+            <tr><td colspan="3" class="text-center text-muted py-4">Aucun prénom dans cette liste.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+      <div class="card-footer d-flex align-items-center">
+        <span class="mr-auto small text-muted">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        <ul class="pagination pagination-sm mb-0">
+          {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page=1">&laquo;</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.previous_page_number }}">&lsaquo;</a></li>
+          {% endif %}
+          {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.next_page_number }}">&rsaquo;</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.paginator.num_pages }}">&raquo;</a></li>
+          {% endif %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</form>
+{% else %}
+
+<form method="post" action="{% url 'prenoms:validation_decide' %}">
+  {% csrf_token %}
+  <input type="hidden" name="next" value="{{ current_url }}">
+
+  <div class="card">
+    <div class="card-header d-flex align-items-center flex-wrap">
+      <h3 class="card-title mr-auto">{{ total_selected }} prénom{{ total_selected|pluralize }}</h3>
+      <button type="submit" name="do" value="accept_sel" class="btn btn-sm btn-success mr-1">
+        <i class="fas fa-check"></i> Accepter la sélection
+      </button>
+      <button type="submit" name="do" value="refuse_sel" class="btn btn-sm btn-outline-danger">
+        <i class="fas fa-times"></i> Refuser la sélection
+      </button>
+    </div>
+    <div class="card-body p-0">
+      <table class="table table-sm mb-0">
+        <thead>
+          <tr>
+            <th style="width: 2%"><input type="checkbox" onclick="document.querySelectorAll('input[name=sel]').forEach(c => c.checked = this.checked)" title="Tout cocher"></th>
+            <th>Sexe</th>
+            <th>Prénom suspect</th>
+            <th>Correction</th>
+            <th>Confiance</th>
+            <th>Type</th>
+            <th>Occurrences</th>
+            <th>Statut</th>
+            <th class="text-right">Décision</th>
+          </tr>
+        </thead>
+        <tbody>
+          {% for s in page_obj %}
+            <tr class="border-top">
+              <td><input type="checkbox" name="sel" value="{{ s.key }}"></td>
+              <td>{{ s.sexe }}</td>
+              <td><strong>{{ s.prenom }}</strong></td>
+              <td>
+                <input type="hidden" name="sugg::{{ s.key }}" value="{{ s.suggestion }}">
+                <input type="hidden" name="conf::{{ s.key }}" value="{{ s.confiance }}">
+                <input type="text" name="corr::{{ s.key }}" value="{{ s.correction }}" class="form-control form-control-sm" style="max-width: 14em" title="Modifiable : sera utilisée si vous acceptez">
+              </td>
+              <td>
+                <span class="badge {% if s.confiance >= seuil_auto %}badge-success{% elif s.confiance >= seuil_min %}badge-warning{% else %}badge-secondary{% endif %}">{{ s.confiance }}</span>
+              </td>
+              <td class="small">{{ s.type_label }}</td>
+              <td class="small text-muted" title="Occurrences du suspect / de la suggestion pour ce sexe{% if s.n_autre_sexe %} — porté aussi par {{ s.n_autre_sexe }} personne(s) de l'autre sexe{% endif %}">
+                {{ s.n_prenom }} / {{ s.n_suggestion }}{% if s.n_autre_sexe %} <i class="fas fa-venus-mars text-warning"></i>{% endif %}
+              </td>
+              <td class="small">
+                {% if s.statut == "accepte" %}<span class="badge badge-success">Acceptée</span>
+                {% elif s.statut == "refuse" %}<span class="badge badge-danger">Refusée</span>
+                {% elif s.statut == "auto" %}<span class="badge badge-info">D'office</span>
+                {% elif s.statut == "a_valider" %}<span class="badge badge-warning">À valider</span>
+                {% else %}<span class="badge badge-light">Non proposée</span>{% endif %}
+                {% if s.decision %}<div class="text-muted" title="{{ s.decision.decided_by|default:'' }}">{{ s.decision.decided_at|date:"d/m/Y" }}</div>{% endif %}
+              </td>
+              <td class="text-right text-nowrap">
+                <button type="submit" name="do" value="accept::{{ s.key }}" class="btn btn-sm btn-success" title="Accepter pour toutes les occurrences"><i class="fas fa-check"></i></button>
+                <button type="submit" name="do" value="refuse::{{ s.key }}" class="btn btn-sm btn-outline-danger" title="Refuser : vrai prénom, ne jamais corriger"><i class="fas fa-times"></i></button>
+                {% if s.decision %}
+                  <button type="submit" name="do" value="reset::{{ s.key }}" class="btn btn-sm btn-outline-secondary" title="Annuler la décision"><i class="fas fa-undo"></i></button>
+                {% endif %}
+              </td>
+            </tr>
+            {% for occ in s.occurrences %}
+              <tr class="small text-muted">
+                <td></td>
+                <td colspan="6">
+                  <i class="fas fa-level-up-alt fa-rotate-90 mr-2"></i>
+                  <strong class="text-dark">{{ occ.nom }}</strong> — {{ occ.prenoms }}
+                  — né(e) le {{ occ.date_naissance|date:"d/m/Y" }}{% if occ.commune_naissance %} à {{ occ.commune_naissance }}{% endif %},
+                  décès le {{ occ.date_deces|date:"d/m/Y" }} (fichier {{ occ.fichier }})
+                  <span class="ml-1" style="font-family: monospace; font-size: .8em" title="Id_HASH">{{ occ.id_hash|truncatechars:11 }}</span>
+                </td>
+                <td>
+                  {% if occ.decision %}
+                    <span class="badge {% if occ.decision.decision == 'accepte' %}badge-success{% else %}badge-danger{% endif %}">
+                      Ligne : {% if occ.decision.decision == 'accepte' %}→ {{ occ.decision.correction }}{% else %}refusée{% endif %}
+                    </span>
+                  {% endif %}
+                </td>
+                <td class="text-right text-nowrap">
+                  <button type="submit" name="do" value="line_accept::{{ occ.id_hash }}::{{ s.key }}" class="btn btn-xs btn-outline-success" title="Accepter pour cette ligne uniquement"><i class="fas fa-check"></i> ligne</button>
+                  <button type="submit" name="do" value="line_refuse::{{ occ.id_hash }}::{{ s.key }}" class="btn btn-xs btn-outline-danger" title="Refuser pour cette ligne uniquement"><i class="fas fa-times"></i> ligne</button>
+                  {% if occ.decision %}
+                    <button type="submit" name="do" value="line_reset::{{ occ.id_hash }}::{{ s.key }}" class="btn btn-xs btn-outline-secondary" title="Supprimer l'exception de cette ligne"><i class="fas fa-undo"></i></button>
+                  {% endif %}
+                </td>
+              </tr>
+            {% endfor %}
+          {% empty %}
+            <tr><td colspan="9" class="text-center text-muted py-4">Aucun prénom dans cette liste.</td></tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+    {% if page_obj.paginator.num_pages > 1 %}
+      <div class="card-footer d-flex align-items-center">
+        <span class="mr-auto small text-muted">Page {{ page_obj.number }} / {{ page_obj.paginator.num_pages }}</span>
+        <ul class="pagination pagination-sm mb-0">
+          {% if page_obj.has_previous %}
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page=1">&laquo;</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.previous_page_number }}">&lsaquo;</a></li>
+          {% endif %}
+          {% if page_obj.has_next %}
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.next_page_number }}">&rsaquo;</a></li>
+            <li class="page-item"><a class="page-link" href="?{{ query_string }}&page={{ page_obj.paginator.num_pages }}">&raquo;</a></li>
+          {% endif %}
+        </ul>
+      </div>
+    {% endif %}
+  </div>
+</form>
+{% endif %}
+{% endif %}
+{% endblock %}

@@ -53,11 +53,13 @@ class BaseStepHandler:
         pour tous les enregistrements — elle sert de point de référence, les étapes suivantes
         marquant ensuite à TRUE les lignes qu'elles modifient réellement depuis ce point.
 
-        `run_id` identifie l'exécution en cours (généré par preparation.views._run_step) :
+        `run_id` identifie l'exécution en cours (généré par preparation.runner.run_step) :
         toute étape qui modifie des enregistrements doit envelopper son UPDATE dans
         core.duckdb_utils.audit_step(con, table, condition, params, self.label, run_id,
         [colonnes modifiées]) pour journaliser un avant/après par enregistrement, consultable
-        dans le back office via Logs (bouton "Détail")."""
+        dans le back office via Logs (bouton "Détail"). Exception : les colonnes entièrement
+        recalculables à partir des autres (age, iso_*, Distance, commune_deces...) ne sont pas
+        auditées, sinon chaque rejeu complet ajoute des dizaines de millions de lignes."""
         raise NotImplementedError
 
 

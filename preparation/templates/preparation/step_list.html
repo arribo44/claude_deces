@@ -23,6 +23,18 @@
   </div>
 {% endif %}
 
+{% if batch %}
+  <div class="callout callout-info">
+    <i class="fas fa-spinner fa-spin mr-1"></i>Lot en cours : {{ batch.done_steps }} / {{ batch.total_steps }} étape(s).
+    {% if batch.current_step %}<br>Étape actuelle : <strong>{{ batch.current_step }}</strong>{% endif %}
+  </div>
+  <script>setTimeout(function () { window.location.href = window.location.pathname + window.location.search; }, 5000);</script>
+{% elif last_batch %}
+  <div class="callout {% if last_batch.status == 'success' %}callout-success{% else %}callout-danger{% endif %}">
+    Dernier lot ({{ last_batch.finished_at|date:"d/m/Y H:i" }}) : {{ last_batch.message }}
+  </div>
+{% endif %}
+
 <div class="card">
   <div class="card-header d-flex justify-content-between align-items-center">
     <h3 class="card-title">
@@ -42,7 +54,7 @@
       <form method="post" action="{% url 'preparation:step_run_all' %}" class="d-inline">
         {% csrf_token %}
         <input type="hidden" name="categorie" value="{{ categorie_active }}">
-        <button type="submit" class="btn btn-success btn-sm js-exec-btn" {% if not db_exists %}disabled{% endif %}>
+        <button type="submit" class="btn btn-success btn-sm js-exec-btn" {% if not db_exists or batch %}disabled{% endif %}>
           <i class="fas fa-play mr-1"></i>Exécuter tout (en attente)
         </button>
       </form>
@@ -122,7 +134,7 @@
                     {% endfor %}
                   {% endif %}
                 {% endwith %}
-                <button type="submit" class="btn btn-sm btn-outline-primary js-exec-btn" {% if not db_exists %}disabled{% endif %}>
+                <button type="submit" class="btn btn-sm btn-outline-primary js-exec-btn" {% if not db_exists or batch %}disabled{% endif %}>
                   <i class="fas fa-play"></i> Exécuter
                 </button>
               </form>

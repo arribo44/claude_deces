@@ -3,6 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
+from ._common import require_id_hash, stable_random_sql
 
 PLACEHOLDER_VALUE = "10000000"
 MIN_YEAR = 1900
@@ -43,6 +44,7 @@ class RandomBirthYearStepHandler(BaseStepHandler):
         if not count:
             return f'Aucun enregistrement "date_naissance0" = "{PLACEHOLDER_VALUE}" à compléter.'
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, ["date_naissance0", "date_naissance"]):
@@ -50,7 +52,7 @@ class RandomBirthYearStepHandler(BaseStepHandler):
                 f"""
                 WITH to_fix AS (
                     SELECT rowid AS rid,
-                           CAST(floor(random() * ({MAX_YEAR} - {MIN_YEAR} + 1)) + {MIN_YEAR} AS INTEGER) AS yr
+                           CAST(floor({stable_random_sql(self.slug + ':annee')} * ({MAX_YEAR} - {MIN_YEAR} + 1)) + {MIN_YEAR} AS INTEGER) AS yr
                     FROM {table}
                     WHERE {condition}
                 )

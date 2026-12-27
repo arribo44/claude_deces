@@ -1,0 +1,18 @@
+{# Propositions du champ "commune" (id_commune, list="liste-communes"). #}
+<datalist id="liste-communes"></datalist>
+<script>
+  (function () {
+    const champ = document.getElementById('id_commune'), liste = document.getElementById('liste-communes');
+    let attente;
+    champ.addEventListener('input', function () {
+      clearTimeout(attente);
+      attente = setTimeout(function () {
+        fetch('{% url "deces:communes_json" %}?q=' + encodeURIComponent(champ.value))
+          .then(function (r) { return r.json(); })
+          .then(function (d) {
+            liste.replaceChildren.apply(liste, d.communes.map(function (c) { return new Option(c, c); }));
+          });
+      }, 200);
+    });
+  })();
+</script>

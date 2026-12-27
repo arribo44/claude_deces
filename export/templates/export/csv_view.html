@@ -1,0 +1,70 @@
+{% extends "core/base_backoffice.html" %}
+
+{% block title %}{{ filename }} — Décès France{% endblock %}
+{% block page_title %}Visualisation du fichier exporté{% endblock %}
+
+{% block content %}
+<div class="card card-outline card-primary">
+  <div class="card-body d-flex align-items-center flex-wrap">
+    <div class="mr-auto">
+      <div><i class="fas fa-file-csv mr-1 text-success"></i><strong>{{ filename }}</strong></div>
+      <div class="small text-muted">
+        {{ file_path }} — {{ total }} ligne{{ total|pluralize }}, {{ file_size_mb|floatformat:1 }} Mo,
+        modifié le {{ modified_at|date:"d/m/Y H:i" }}
+      </div>
+    </div>
+    {% if back_url %}
+      <a href="{{ back_url }}" class="btn btn-outline-secondary mr-2"><i class="fas fa-arrow-left"></i> Retour</a>
+    {% endif %}
+    <form method="post" action="{% url 'export:csv_open' filename %}" class="d-inline mb-0 mr-2">
+      {% csrf_token %}
+      <input type="hidden" name="next" value="{{ request.get_full_path }}">
+      <button type="submit" class="btn btn-success" title="Ouvrir dans le logiciel associé (LibreOffice Calc…)">
+        <i class="fas fa-external-link-alt"></i> Ouvrir
+      </button>
+    </form>
+    <a href="{% url 'export:csv_download' filename %}" class="btn btn-primary">
+      <i class="fas fa-download"></i> Télécharger
+    </a>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-header d-flex align-items-center">
+    <h3 class="card-title mr-auto">
+      {% if total %}Lignes {{ first_row }} à {{ last_row }} sur {{ total }}{% else %}Fichier vide{% endif %}
+    </h3>
+    {% if total_pages > 1 %}
+      {% with b=back_url|urlencode %}
+      <ul class="pagination pagination-sm mb-0">
+        <li class="page-item {% if page == 1 %}disabled{% endif %}">
+          <a class="page-link" href="?page=1{% if back_url %}&back={{ b }}{% endif %}">&laquo;</a>
+        </li>
+        <li class="page-item {% if page == 1 %}disabled{% endif %}">
+          <a class="page-link" href="?page={{ page|add:'-1' }}{% if back_url %}&back={{ b }}{% endif %}">&lsaquo;</a>
+        </li>
+        <li class="page-item disabled"><span class="page-link">{{ page }} / {{ total_pages }}</span></li>
+        <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+          <a class="page-link" href="?page={{ page|add:'1' }}{% if back_url %}&back={{ b }}{% endif %}">&rsaquo;</a>
+        </li>
+        <li class="page-item {% if page == total_pages %}disabled{% endif %}">
+          <a class="page-link" href="?page={{ total_pages }}{% if back_url %}&back={{ b }}{% endif %}">&raquo;</a>
+        </li>
+      </ul>
+      {% endwith %}
+    {% endif %}
+  </div>
+  <div class="card-body p-0" style="overflow-x: auto;">
+    <table class="table table-sm table-striped table-hover mb-0 text-nowrap">
+      <thead>
+        <tr>{% for col in columns %}<th>{{ col }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in rows %}
+          <tr>{% for value in row %}<td>{% if value is None %}<span class="text-muted">∅</span>{% else %}{{ value }}{% endif %}</td>{% endfor %}</tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+{% endblock %}

@@ -14,6 +14,7 @@ fichier. Ce module expose deux context managers :
 
 import contextlib
 import fcntl
+import time
 
 import duckdb
 from django.conf import settings
@@ -24,6 +25,33 @@ AUDIT_TABLE_NAME = "preparation_audit_log"
 def db_exists(path=None) -> bool:
     path = path or settings.DUCKDB_PREP_PATH
     return path.exists()
+
+
+def is_lock_conflict(exc) -> bool:
+    """Vrai si l'erreur DuckDB vient d'une base déjà ouverte ailleurs (autre processus, ou
+    même processus dans un autre mode), donc d'une situation passagère."""
+    text = str(exc)
+    return "Could not set lock" in text or "different configuration" in text
+
+
+def _retry_while_locked(action):
+    """Réessaie `action` tant que la base est occupée, au plus DUCKDB_ATTENTE_VERROU_SECONDES :
+    une page consultée au mauvais moment ne doit pas faire échouer une étape."""
+    deadline = time.monotonic() + settings.DUCKDB_ATTENTE_VERROU_SECONDES
+    while True:
+        try:
+            return action()
+        except duckdb.Error as exc:
+            if not is_lock_conflict(exc) or time.monotonic() >= deadline:
+                raise
+            time.sleep(0.5)
+
+
+def attach_finale(con):
+    """Attache la base de PROD (1_FINALE/deces.db) sous l'alias "finale"."""
+    settings.DUCKDB_FINALE_DIR.mkdir(parents=True, exist_ok=True)
+    path = str(settings.DUCKDB_FINALE_PATH).replace("'", "''")
+    _retry_while_locked(lambda: con.execute(f"ATTACH '{path}' AS finale"))
 
 
 def _new_connection(path, read_only: bool):
@@ -69,7 +97,7 @@ def write_connection(path=None, lock_path=None):
             raise TimeoutError(
                 "Une opération d'écriture DuckDB est déjà en cours. Réessayez dans quelques instants."
             )
-        con = _new_connection(str(path), read_only=False)
+        con = _retry_while_locked(lambda: _new_connection(str(path), read_only=False))
         try:
             yield con
         finally:
@@ -124,7 +152,7 @@ def ensure_updated_column(con, table_name: str = None):
         con.execute(f'ALTER TABLE {table_name} ADD COLUMN "Updated" BOOLEAN DEFAULT FALSE')
 
 
-def rebuild_table_with_columns(con, table: str, insertions: list) -> list[str]:
+def rebuild_table_with_columns(con, table: str, insertions: list, joins: str = "") -> list[str]:
     """Reconstruit `table` en insérant des colonnes calculées à des positions précises du
     schéma (DuckDB ne propose pas d'ALTER TABLE ADD COLUMN ... AFTER : seule une
     reconstruction complète via CREATE OR REPLACE TABLE ... AS SELECT permet de contrôler
@@ -136,12 +164,15 @@ def rebuild_table_with_columns(con, table: str, insertions: list) -> list[str]:
     elle est d'abord retirée de la base avant d'être réinsérée à la position demandée : la
     fonction est donc idempotente, ré-exécutable sans erreur de colonne dupliquée.
 
+    `joins` : jointures SQL éventuelles, dont les alias sont utilisables dans les expressions.
+    Elles doivent être des LEFT JOIN sur une clé unique, pour conserver toutes les lignes.
+
     Retourne la liste des colonnes dans leur nouvel ordre."""
     existing = get_columns(con, table)
     new_names = {name for _, cols in insertions for name, _ in cols}
     base_columns = [c for c in existing if c not in new_names]
 
-    exprs = {c: f'"{c}"' for c in base_columns}
+    exprs = {c: f'{table}."{c}"' for c in base_columns}
     order = list(base_columns)
     for anchor, cols in insertions:
         idx = order.index(anchor)
@@ -150,7 +181,7 @@ def rebuild_table_with_columns(con, table: str, insertions: list) -> list[str]:
             exprs[name] = expr
 
     select_list = ", ".join(f'{exprs[name]} AS "{name}"' for name in order)
-    con.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT {select_list} FROM {table}")
+    con.execute(f"CREATE OR REPLACE TABLE {table} AS SELECT {select_list} FROM {table} {joins}")
     return order
 
 

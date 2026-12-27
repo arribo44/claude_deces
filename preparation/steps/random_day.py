@@ -3,7 +3,7 @@ from django import forms
 from core.duckdb_utils import audit_step, ensure_updated_column
 
 from ..registry import BaseStepHandler, register_step
-from ._common import DAYS_IN_MONTH_SQL
+from ._common import DAYS_IN_MONTH_SQL, require_id_hash, stable_random_sql
 
 DAY_ONLY_UNKNOWN_PATTERN = r"[0-9]{4}(0[1-9]|1[0-2])00"
 
@@ -41,13 +41,14 @@ class RandomDayStepHandler(BaseStepHandler):
                 "(aucun enregistrement au format AAAAMM00)."
             )
 
+        require_id_hash(con, table)
         ensure_updated_column(con, table)
 
         with audit_step(con, table, condition, params, self.label, run_id, [self.date_column, self.datetime_column]):
             con.execute(
                 f"""
                 WITH to_fix AS (
-                    SELECT rowid AS rid,
+                    SELECT rowid AS rid, "Id_HASH" AS h,
                            CAST(substr("{self.date_column}", 1, 4) AS INTEGER) AS yr,
                            CAST(substr("{self.date_column}", 5, 2) AS INTEGER) AS mo
                     FROM {table}
@@ -55,7 +56,7 @@ class RandomDayStepHandler(BaseStepHandler):
                 ),
                 with_day AS (
                     SELECT rid, yr, mo,
-                        CAST(floor(random() * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER) AS da
+                        CAST(floor({stable_random_sql(self.slug + ':jour', 'h')} * ({DAYS_IN_MONTH_SQL})) + 1 AS INTEGER) AS da
                     FROM to_fix
                 )
                 UPDATE {table}
